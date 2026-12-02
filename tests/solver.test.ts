@@ -15,7 +15,7 @@ function bruteMinimum(piece: PieceKind, n: number): { count: number; witness: Sq
     const square = { r: Math.floor(index / n), c: index % n };
     let mask = 0n;
     mask |= 1n << BigInt(index);
-    for (const attack of attackSquares(piece, square, n, false, null)) {
+    for (const attack of attackSquares(piece, square, n)) {
       mask |= 1n << BigInt(indexOf(attack, n));
     }
     masks.push(mask);
@@ -58,8 +58,7 @@ describe("solver matches an exhaustive oracle", () => {
       const solved = solveDomination({ n: 4, piece, forceSearch: true, timeLimitMs: 10_000 });
       expect(solved.exact, piece).toBe(true);
       expect(solved.count, piece).toBe(oracle.count);
-      expect(dominates(piece, solved.witness ?? [], 4, false)).toBe(true);
-      expect(dominates(piece, solved.witness ?? [], 4, true)).toBe(true);
+      expect(dominates(piece, solved.witness ?? [], 4)).toBe(true);
     }
   });
 
@@ -95,12 +94,12 @@ describe("classic board", () => {
     const queen = solveDomination({ n: 8, piece: "queen", forceSearch: true, timeLimitMs: 8_000 });
     expect(queen.exact).toBe(true);
     expect(queen.count).toBe(5);
-    expect(dominates("queen", queen.witness ?? [], 8, false)).toBe(true);
+    expect(dominates("queen", queen.witness ?? [], 8)).toBe(true);
 
     const knight = solveDomination({ n: 8, piece: "knight", forceSearch: true, timeLimitMs: 8_000 });
     expect(knight.exact).toBe(true);
     expect(knight.count).toBe(12);
-    expect(dominates("knight", knight.witness ?? [], 8, true)).toBe(true);
+    expect(dominates("knight", knight.witness ?? [], 8)).toBe(true);
   });
 });
 
@@ -112,8 +111,7 @@ describe("published table", () => {
         const n = Number(size);
         expect(entry, `${piece} ${n}`).toBeTruthy();
         expect(entry!.witness).toHaveLength(entry!.count);
-        expect(dominates(piece, entry!.witness, n, false), `${piece} ${n}`).toBe(true);
-        expect(dominates(piece, entry!.witness, n, true), `${piece} ${n} blocking`).toBe(true);
+        expect(dominates(piece, entry!.witness, n), `${piece} ${n}`).toBe(true);
       }
     }
   });

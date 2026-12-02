@@ -42,21 +42,17 @@ function onBoard(r: number, c: number, n: number): boolean {
 /**
  * Squares a piece attacks from `from`, not including the square it stands on.
  *
- * When `blocking` is true, a slider stops at the first occupied square: that
- * square is included (the piece can capture there) and squares beyond it are
- * not. Knights are not blocked. Occupancy is ignored when
- * `blocking` is false — the classic domination rule, where pieces do not
- * block one another's lines.
+ * A rook, bishop, or queen includes the first occupied square on a line and
+ * stops there. Knights jump, so other pieces do not block them.
  */
 export function attackSquares(
   piece: PieceKind,
   from: Square,
   n: number,
-  blocking: boolean,
   occupied: ReadonlySet<string> | null = null,
 ): Square[] {
   const out: Square[] = [];
-  const block = blocking && isSlider(piece) && occupied != null;
+  const block = isSlider(piece) && occupied != null;
 
   const pushRay = (dr: number, dc: number): void => {
     let r = from.r + dr;
@@ -105,10 +101,9 @@ export function coveredByPiece(
   piece: PieceKind,
   from: Square,
   n: number,
-  blocking: boolean,
   occupied: ReadonlySet<string> | null = null,
 ): Square[] {
-  return [from, ...attackSquares(piece, from, n, blocking, occupied)];
+  return [from, ...attackSquares(piece, from, n, occupied)];
 }
 
 export function occupiedSet(placements: readonly Square[]): Set<string> {
@@ -117,18 +112,21 @@ export function occupiedSet(placements: readonly Square[]): Set<string> {
   return set;
 }
 
-/** Union of squares visited by every placed piece under the active rules. */
+/**
+ * Union of squares visited by the placed pieces. `blockers` are occupied
+ * squares that stop lines but do not themselves attack (the opponent piece).
+ */
 export function coveredByPlacements(
   piece: PieceKind,
   placements: readonly Square[],
   n: number,
-  blocking: boolean,
+  blockers: readonly Square[] = [],
 ): Square[] {
-  const occupied = blocking ? occupiedSet(placements) : null;
+  const occupied = occupiedSet([...placements, ...blockers]);
   const seen = new Set<string>();
   const out: Square[] = [];
   for (const from of placements) {
-    for (const square of coveredByPiece(piece, from, n, blocking, occupied)) {
+    for (const square of coveredByPiece(piece, from, n, occupied)) {
       const key = squareKey(square);
       if (seen.has(key)) continue;
       seen.add(key);
@@ -142,12 +140,12 @@ export function coveredKeySet(
   piece: PieceKind,
   placements: readonly Square[],
   n: number,
-  blocking: boolean,
+  blockers: readonly Square[] = [],
 ): Set<string> {
-  const occupied = blocking ? occupiedSet(placements) : null;
+  const occupied = occupiedSet([...placements, ...blockers]);
   const seen = new Set<string>();
   for (const from of placements) {
-    for (const square of coveredByPiece(piece, from, n, blocking, occupied)) {
+    for (const square of coveredByPiece(piece, from, n, occupied)) {
       seen.add(squareKey(square));
     }
   }
@@ -159,7 +157,6 @@ export function coverageMask(
   piece: PieceKind,
   fromIndex: number,
   n: number,
-  blocking: boolean,
   occupiedIndexes: ReadonlySet<number> | null = null,
 ): bigint {
   const from = squareFromIndex(fromIndex, n);
@@ -174,8 +171,7 @@ export function coverageMask(
     piece,
     from,
     n,
-    blocking,
-    blocking ? occupied : null,
+    occupiedIndexes ? occupied : null,
   )) {
     mask |= 1n << BigInt(indexOf(square, n));
   }
@@ -193,21 +189,21 @@ export function dominates(
   piece: PieceKind,
   placements: readonly Square[],
   n: number,
-  blocking: boolean,
+  blockers: readonly Square[] = [],
 ): boolean {
-  return coveredKeySet(piece, placements, n, blocking).size === n * n;
+  const covered = coveredKeySet(piece, placements, n, blockers);
+  for (const blocker of blockers) covered.delete(squareKey(blocker));
+  return covered.size === n * n - blockers.length;
 }
 
 export function indexesDominate(
   piece: PieceKind,
   indexes: readonly number[],
   n: number,
-  blocking: boolean,
 ): boolean {
   return dominates(
     piece,
     indexes.map((index) => squareFromIndex(index, n)),
     n,
-    blocking,
   );
 }

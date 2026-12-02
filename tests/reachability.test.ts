@@ -8,7 +8,6 @@ import {
   attackSquares,
   coveredByPiece,
   coveredByPlacements,
-  coveredKeySet,
   dominates,
 } from "../src/chess/reachability";
 import type { PieceKind, Square } from "../src/chess/types";
@@ -20,13 +19,13 @@ describe("reachability", () => {
   it("includes the occupied square in coverage", () => {
     const pieces: PieceKind[] = ["rook", "bishop", "knight", "queen"];
     for (const piece of pieces) {
-      const covered = coveredByPiece(piece, { r: 0, c: 0 }, 8, false, null);
+      const covered = coveredByPiece(piece, { r: 0, c: 0 }, 8);
       expect(covered).toContainEqual({ r: 0, c: 0 });
     }
   });
 
   it("rook attacks the rank and file only", () => {
-    const attacks = keys(attackSquares("rook", { r: 3, c: 4 }, 8, false, null));
+    const attacks = keys(attackSquares("rook", { r: 3, c: 4 }, 8));
     expect(attacks).toContain("3,0");
     expect(attacks).toContain("3,7");
     expect(attacks).toContain("0,4");
@@ -37,14 +36,14 @@ describe("reachability", () => {
   });
 
   it("bishop attacks diagonals only", () => {
-    const attacks = keys(attackSquares("bishop", { r: 0, c: 0 }, 8, false, null));
+    const attacks = keys(attackSquares("bishop", { r: 0, c: 0 }, 8));
     expect(attacks).toEqual(["1,1", "2,2", "3,3", "4,4", "5,5", "6,6", "7,7"]);
   });
 
   it("queen matches rook plus bishop", () => {
-    const queen = new Set(keys(attackSquares("queen", { r: 2, c: 3 }, 8, false, null)));
-    const rook = keys(attackSquares("rook", { r: 2, c: 3 }, 8, false, null));
-    const bishop = keys(attackSquares("bishop", { r: 2, c: 3 }, 8, false, null));
+    const queen = new Set(keys(attackSquares("queen", { r: 2, c: 3 }, 8)));
+    const rook = keys(attackSquares("rook", { r: 2, c: 3 }, 8));
+    const bishop = keys(attackSquares("bishop", { r: 2, c: 3 }, 8));
     for (const key of rook) expect(queen.has(key)).toBe(true);
     for (const key of bishop) expect(queen.has(key)).toBe(true);
     expect(queen.size).toBe(new Set([...rook, ...bishop]).size);
@@ -52,33 +51,27 @@ describe("reachability", () => {
 
   it("knight leaps in an L and is not blocked", () => {
     const from = { r: 3, c: 3 };
-    const open = keys(attackSquares("knight", from, 8, false, null));
+    const open = keys(attackSquares("knight", from, 8));
     expect(open).toEqual(
       ["1,2", "1,4", "2,1", "2,5", "4,1", "4,5", "5,2", "5,4"].sort(),
     );
     const occupied = new Set(["3,4", "4,3", "2,3", "3,2", "4,4", "2,2"]);
-    const blocked = keys(attackSquares("knight", from, 8, true, occupied));
+    const blocked = keys(attackSquares("knight", from, 8, occupied));
     expect(blocked).toEqual(open);
   });
 
   it("blocking stops a rook beyond another piece and still counts the capture square", () => {
     const occupied = new Set(["0,2"]);
-    const attacks = keys(attackSquares("rook", { r: 0, c: 0 }, 4, true, occupied));
+    const attacks = keys(attackSquares("rook", { r: 0, c: 0 }, 4, occupied));
     expect(attacks).toContain("0,1");
     expect(attacks).toContain("0,2");
     expect(attacks).not.toContain("0,3");
     expect(attacks).toEqual(["0,1", "0,2", "1,0", "2,0", "3,0"].sort());
   });
 
-  it("an open rook reaches past the square another piece stands on", () => {
-    const occupied = new Set(["0,2"]);
-    const attacks = keys(attackSquares("rook", { r: 0, c: 0 }, 4, false, occupied));
-    expect(attacks).toContain("0,3");
-  });
-
   it("blocking stops a queen diagonal but not a knight path", () => {
     const occupied = new Set(["1,1"]);
-    const queen = keys(attackSquares("queen", { r: 0, c: 0 }, 4, true, occupied));
+    const queen = keys(attackSquares("queen", { r: 0, c: 0 }, 4, occupied));
     expect(queen).toContain("1,1");
     expect(queen).not.toContain("2,2");
     expect(queen).not.toContain("3,3");
@@ -94,8 +87,7 @@ describe("closed forms", () => {
     for (const n of sizes) {
       const witness = rookWitness(n);
       expect(witness).toHaveLength(n);
-      expect(dominates("rook", witness, n, false)).toBe(true);
-      expect(dominates("rook", witness, n, true)).toBe(true);
+      expect(dominates("rook", witness, n)).toBe(true);
     }
   });
 
@@ -104,49 +96,22 @@ describe("closed forms", () => {
       const witness = bishopWitness(n);
       expect(witness).toHaveLength(n);
       expect(bishopsIndependent(witness)).toBe(true);
-      expect(dominates("bishop", witness, n, false)).toBe(true);
-      expect(dominates("bishop", witness, n, true)).toBe(true);
+      expect(dominates("bishop", witness, n)).toBe(true);
     }
   });
 });
 
-describe("blocking does not change the visited set for one piece type", () => {
-  const pieces: PieceKind[] = ["rook", "bishop", "knight", "queen"];
-
-  function randomPlacements(n: number, count: number, seed: number): Square[] {
-    const chosen: Square[] = [];
-    const used = new Set<number>();
-    let state = seed >>> 0;
-    while (chosen.length < count) {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      const index = state % (n * n);
-      if (used.has(index)) continue;
-      used.add(index);
-      chosen.push({ r: Math.floor(index / n), c: index % n });
-    }
-    return chosen;
-  }
-
-  it("matches on random placements", () => {
-    for (const piece of pieces) {
-      for (let seed = 1; seed <= 20; seed += 1) {
-        const placements = randomPlacements(7, 5, seed * 17 + piece.length);
-        const open = [...coveredKeySet(piece, placements, 7, false)].sort();
-        const blocked = [...coveredKeySet(piece, placements, 7, true)].sort();
-        expect(blocked, `${piece} seed ${seed}`).toEqual(open);
-      }
-    }
-  });
-
-  it("still attributes a blocked ray to the nearer piece only", () => {
-    const placements = [
+describe("pieces block lines", () => {
+  it("a second rook covers past the first rook, while the first rook's ray stops", () => {
+    const first = keys(attackSquares("rook", { r: 0, c: 0 }, 4, new Set(["0,0", "0,2"])));
+    expect(first).not.toContain("0,3");
+    expect(first).toContain("0,2");
+    const both = keys(coveredByPlacements("rook", [
       { r: 0, c: 0 },
       { r: 0, c: 2 },
-    ];
-    const open = coveredByPlacements("rook", placements, 4, false);
-    const blocked = coveredByPlacements("rook", placements, 4, true);
-    expect(keys(blocked)).toEqual(keys(open));
-    const far = attackSquares("rook", placements[0]!, 4, true, new Set(["0,0", "0,2"]));
-    expect(keys(far)).not.toContain("0,3");
+    ], 4));
+    expect(both).toContain("0,3");
+    expect(both).toContain("3,0");
+    expect(both).toContain("3,2");
   });
 });
