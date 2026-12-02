@@ -12,6 +12,7 @@ import {
   type GameState,
 } from "./chess/game";
 import { coveredKeySet } from "./chess/reachability";
+import { pieceIconElement } from "./chess/icons";
 import { knownMinimum, type KnownMinimum } from "./chess/minimum";
 import { readBest, readGame, writeBest, writeGame } from "./chess/storage";
 import {
@@ -19,8 +20,6 @@ import {
   MIN_BOARD,
   PIECE_KINDS,
   PIECE_LABEL,
-  PIECE_LETTER,
-  PIECE_SYMBOL,
   algebraic,
   squareKey,
   type PieceKind,
@@ -114,6 +113,7 @@ app.innerHTML = `
             <div class="files" id="files"></div>
           </div>
         </div>
+        <p class="mode-banner" id="mode-banner" hidden></p>
         <p class="hint-line" id="hint-line"></p>
         <div class="toolbar">
           <button type="button" class="tool-btn" id="undo-btn">Undo</button>
@@ -197,10 +197,10 @@ function wire(): void {
   });
   must("#hint-btn").addEventListener("click", () => doHint());
   must("#inspect-btn").addEventListener("click", () => {
-    inspecting = !inspecting;
-    if (!inspecting) inspected = null;
-    render();
+    if (inspecting) exitInspect();
+    else enterInspect();
   });
+  must(".mark").append(pieceIconElement("queen"));
   boardEl.addEventListener("keydown", onBoardKey);
   document.addEventListener("keydown", onDocumentKey);
   modalBack.addEventListener("click", (event) => {
@@ -246,7 +246,14 @@ function buildPieceButtons(): void {
     button.className = "piece-btn";
     button.dataset.piece = piece;
     button.setAttribute("aria-label", PIECE_LABEL[piece]);
-    button.innerHTML = `<span class="sym" aria-hidden="true">${PIECE_SYMBOL[piece]}</span><span class="name">${PIECE_LABEL[piece]}</span>`;
+    const symbol = document.createElement("span");
+    symbol.className = "sym";
+    symbol.setAttribute("aria-hidden", "true");
+    symbol.append(pieceIconElement(piece));
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = PIECE_LABEL[piece];
+    button.append(symbol, name);
     button.addEventListener("click", () => changeSetup(() => {
       state = emptyGame(state.n, piece, state.blocking);
       afterSetupChange();
@@ -286,7 +293,7 @@ function onSquare(square: Square): void {
   const index = state.placements.findIndex((placed) => placed.r === square.r && placed.c === square.c);
   if (inspecting) {
     inspected = square;
-    if (index >= 0) selected = index;
+    selected = index >= 0 ? index : null;
     render();
     return;
   }
@@ -300,7 +307,7 @@ function onSquare(square: Square): void {
   const next = place(state, square);
   if (next === state) return;
   state = next;
-  selected = state.placements.length - 1;
+  selected = null;
   inspected = null;
   hintSquare = null;
   hintMessage = "";
@@ -366,9 +373,27 @@ function onBoardKey(event: KeyboardEvent): void {
   focusCursor();
 }
 
+function enterInspect(): void {
+  inspecting = true;
+  render();
+  announce("Inspect mode. Tap a square to see what covers it. Done or Escape returns to placing pieces.");
+}
+
+function exitInspect(): void {
+  if (!inspecting) return;
+  inspecting = false;
+  inspected = null;
+  render();
+  announce("Placing pieces again.");
+}
+
 function onDocumentKey(event: KeyboardEvent): void {
   if (event.key === "Escape") {
-    closeModal();
+    if (modal.kind !== "none") {
+      closeModal();
+      return;
+    }
+    if (inspecting) exitInspect();
     return;
   }
   const target = event.target;
@@ -423,9 +448,20 @@ function render(): void {
     : "No saved score for this puzzle yet.";
 
   must("#coach").textContent = coaching(open, total, proof, count);
-  must("#hint-line").textContent = hintMessage;
+  must("#hint-line").textContent = inspecting ? "" : hintMessage;
   must("#inspect-line").textContent = inspectText();
-  must<HTMLButtonElement>("#inspect-btn").setAttribute("aria-pressed", inspecting ? "true" : "false");
+  const banner = must("#mode-banner");
+  banner.hidden = !inspecting;
+  banner.textContent = inspecting
+    ? "Inspect mode: tap a square to see what covers it. Done, or Escape, returns to placing pieces."
+    : "";
+  const inspectBtn = must<HTMLButtonElement>("#inspect-btn");
+  inspectBtn.setAttribute("aria-pressed", inspecting ? "true" : "false");
+  inspectBtn.textContent = inspecting ? "Done" : "Inspect";
+  inspectBtn.setAttribute(
+    "aria-label",
+    inspecting ? "Done inspecting, back to placing pieces" : "Inspect which piece covers a square",
+  );
   must<HTMLButtonElement>("#hint-btn").disabled = open === 0;
   must<HTMLButtonElement>("#undo-btn").disabled = count === 0;
 
@@ -529,14 +565,15 @@ function syncBoard(covered: Set<string>): void {
         isCovered ? "covered" : "",
         lit.has(key) ? "lit" : "",
         hinted ? "hinted" : "",
+        occupiedIndex >= 0 ? "occupied" : "",
       ].filter(Boolean).join(" ");
       button.tabIndex = cursor.r === r && cursor.c === c ? 0 : -1;
       button.replaceChildren();
       if (occupiedIndex >= 0) {
         const token = document.createElement("span");
         token.className = credited.has(occupiedIndex) ? "token credited" : "token";
-        token.textContent = PIECE_LETTER[state.piece];
         token.style.background = TOKEN_COLORS[occupiedIndex % TOKEN_COLORS.length] ?? "#1a1612";
+        token.append(pieceIconElement(state.piece));
         button.append(token);
       }
       const parts = [algebraic(square)];
@@ -585,7 +622,8 @@ function fillRules(dialog: HTMLElement): void {
     </ul>
     <p>Lines are open by default: pieces do not block each other. Turning blocking on credits the nearer piece when you inspect a square. For a single piece type the visited set stays the same, because the piece that stands on a line covers the squares beyond it.</p>
     <p>The minimum is the domination number. It is shown only when this app has proved it. Otherwise it says unknown.</p>
-    <p><b>Keyboard:</b> arrows move, Enter places, U undoes, H hints, Esc closes this dialog.</p>
+    <p>Visited squares are marked with a dot in the middle. A piece on a square replaces the dot. Hint draws an orange frame. Inspect tints the squares a selected piece covers.</p>
+    <p><b>Keyboard:</b> arrows move, Enter places, U undoes, H hints. Esc leaves Inspect mode, or closes this dialog.</p>
     <h2>Install</h2>
     <ul>
       <li><b>Chrome on Mac:</b> use the install icon in the address bar, or the Install button, after opening the built app or the GitHub Pages site.</li>
@@ -731,10 +769,12 @@ function fitBoard(): void {
   const toolbar = must(".toolbar");
   const hintLine = must("#hint-line");
   const short = window.innerHeight < 700;
+  const banner = must("#mode-banner");
+  const bannerH = banner.hidden ? 0 : banner.offsetHeight + 8;
   const maxW = Math.max(120, stageEl.clientWidth - 40);
   let cell = Math.floor(maxW / state.n);
   if (!short) {
-    const maxH = stageEl.clientHeight - toolbar.offsetHeight - hintLine.offsetHeight - 40;
+    const maxH = stageEl.clientHeight - toolbar.offsetHeight - hintLine.offsetHeight - bannerH - 40;
     cell = Math.min(cell, Math.floor(Math.max(48, maxH) / state.n));
   }
   applyCell(cell);
