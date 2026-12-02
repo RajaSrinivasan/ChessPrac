@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { hint, isWon, place, undo, type GameState } from "../src/chess/game";
 import { rookWitness } from "../src/chess/formulas";
-import { readBest, readGame, writeBest, writeGame } from "../src/chess/storage";
+import {
+  BEST_STORAGE_KEY,
+  GAME_STORAGE_KEY,
+  readBest,
+  readGame,
+  writeBest,
+  writeGame,
+} from "../src/chess/storage";
 
 function memory(): Storage {
   const data = new Map<string, string>();
@@ -41,7 +48,7 @@ describe("game flow", () => {
 
   it("refuses a second piece on the same square", () => {
     const state = place(
-      { n: 4, piece: "king", blocking: false, placements: [{ r: 1, c: 1 }] },
+      { n: 4, piece: "queen", blocking: false, placements: [{ r: 1, c: 1 }] },
       { r: 1, c: 1 },
     );
     expect(state.placements).toHaveLength(1);
@@ -98,6 +105,42 @@ describe("saved scores", () => {
         { r: 0, c: 0 },
       ],
     });
+    expect(readGame(store)).toBeNull();
+  });
+
+  it("ignores leftover king and pawn saves without disturbing current scores", () => {
+    const store = memory();
+    store.setItem(
+      BEST_STORAGE_KEY,
+      JSON.stringify({
+        "king:8:open": 9,
+        "pawn:8:open": 28,
+        "queen:8:open": 6,
+      }),
+    );
+    expect(readBest(store, "queen", 8, false)).toBe(6);
+    expect(writeBest(store, "rook", 8, false, 8)).toBe(8);
+    expect(readBest(store, "queen", 8, false)).toBe(6);
+
+    store.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify({
+        n: 8,
+        piece: "pawn",
+        blocking: false,
+        placements: [{ r: 0, c: 0 }],
+      }),
+    );
+    expect(readGame(store)).toBeNull();
+    store.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify({
+        n: 8,
+        piece: "king",
+        blocking: true,
+        placements: [],
+      }),
+    );
     expect(readGame(store)).toBeNull();
   });
 });

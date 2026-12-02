@@ -1,4 +1,4 @@
-import { bishopWitness, kingMinimum, kingWitness, rookWitness } from "./formulas";
+import { bishopWitness, rookWitness } from "./formulas";
 import { EXACT_TABLE, type TableEntry } from "./table";
 import type { PieceKind, Square } from "./types";
 
@@ -7,7 +7,7 @@ export type KnownMinimum = {
   witness: Square[];
   /**
    * formula: closed form proved in formulas.ts
-   * table: exhaustive search or pawn DP recorded by scripts/precompute.ts
+   * table: exhaustive search recorded by scripts/precompute.ts
    */
   source: "formula" | "table";
 };
@@ -18,7 +18,7 @@ export type KnownMinimum = {
  *
  * Blocking does not change the number. A slider that stands on a ray
  * re-covers every square beyond it, so the visited set of a placement is the
- * same with lines blocked or open. Kings, knights, and pawns are not sliders.
+ * same with lines blocked or open. Knights are not sliders.
  */
 export function knownMinimum(
   piece: PieceKind,
@@ -31,9 +31,6 @@ export function knownMinimum(
   }
   if (piece === "bishop") {
     return { count: bishopWitness(n).length, witness: bishopWitness(n), source: "formula" };
-  }
-  if (piece === "king") {
-    return { count: kingMinimum(n), witness: kingWitness(n), source: "formula" };
   }
   const entry: TableEntry | undefined = EXACT_TABLE[piece]?.[n];
   if (!entry) return null;

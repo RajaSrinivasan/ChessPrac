@@ -62,22 +62,18 @@ GitHub Pages has to be available for this repository (a public repo, or a plan t
 ## Rules
 
 1. Pick a board from **4×4 through 16×16**.
-2. Pick one piece: rook, bishop, knight, queen, king, or pawn.
+2. Pick one piece: rook, bishop, knight, or queen.
 3. Place copies of that piece on empty squares. Each placement visits its own square and every square it attacks.
 4. Visit every square. Fewer pieces is better. Your best score for each piece, size, and blocking setting is kept in `localStorage` on this device.
 5. A visited empty square shows a dark dot with a light ring in its center. A piece sits on its own square instead of the dot. Hint draws a dashed orange frame. Tapping a piece tints the squares it covers gold.
 6. Undo, Reset, and Hint are always available. Hint points at one square. If your pieces so far are part of a known minimum solution, the hint says so. Otherwise it names the empty square that covers the most new squares, and it does not call that square optimal.
 7. Inspect shows which piece accounts for a square. While it is on, a banner says so and the button label changes to **Done**. Done or Esc returns to placing pieces. Inspect stays on until you leave it, so you can check more than one square.
 
-### Pawns
-
-A pawn **covers the square it stands on** and **attacks one step diagonally toward the top of the board** (the higher rank). It does not attack straight ahead, sideways, or backward. Every pawn in the puzzle attacks the same way, toward the top. Knights jump, so other pieces never block them. Kings only step one square.
-
 ### Blocking
 
 The default is the classic domination rule: **pieces do not block lines**. Sliding attacks are the same as on an empty board.
 
-There is a **Pieces block lines** switch. For a single piece type it does **not** change which squares end up visited. A rook, bishop, or queen that stands on a line re-covers the squares beyond it, so the union of visited squares matches the open-line rule. What does change is the credit in Inspect: the nearer piece is the one that reaches a square once the line is blocked. Kings, knights, and pawns are unaffected either way. The minimum does not change when the switch is on. Randomized tests check that the visited set is identical for both settings.
+There is a **Pieces block lines** switch. For a single piece type it does **not** change which squares end up visited. A rook, bishop, or queen that stands on a line re-covers the squares beyond it, so the union of visited squares matches the open-line rule. What does change is the credit in Inspect: the nearer piece is the one that reaches a square once the line is blocked. Knights jump, so they are unaffected either way. The minimum does not change when the switch is on. Randomized tests check that the visited sets match.
 
 ### The minimum
 
@@ -87,16 +83,14 @@ The number under **Minimum** is the domination number. It is shown only when thi
 | --- | --- |
 | Rook | Every size. The number is **n**. One rank of rooks is enough, and fewer than n always leaves a square where an empty rank crosses an empty file. |
 | Bishop | Every size. The number is **n**. One bishop on each square of a central rank works, and a bishop covers at most one square of any single file. Those bishops do not share a diagonal, so blocking does not change the placement. |
-| King | Every size. The number is **⌈n / 3⌉²** (4 for 4×4–6×6, 9 for 7×7–9×9, 16 for 10×10–12×12, 25 for 13×13–15×15, 36 for 16×16). |
 | Queen | 4×4 through 13×13: **2, 3, 3, 4, 5, 5, 5, 5, 6, 7**. 14×14, 15×15, and 16×16 say **unknown**. |
 | Knight | 4×4 through 11×11: **4, 5, 8, 10, 12, 14, 16, 21**. 12×12 through 16×16 say **unknown**. |
-| Pawn | Every size from 4×4 through 16×16: **8, 12, 16, 23, 28, 33, 44, 49, 56, 70, 78, 85, 104**. |
 
-Queen and knight numbers were proved by the branch-and-bound solver in `src/chess/solver.ts` (the same solver the page runs in a Web Worker when a small board is not already in the table). They match OEIS [A075458](https://oeis.org/A075458) and [A006075](https://oeis.org/A006075) for those sizes. Larger queen and knight boards are omitted rather than guessed: the search’s best placement is only an upper bound until the search finishes, and an upper bound is not the minimum. Pawn numbers come from the exact row-by-row dynamic program in `src/chess/pawn.ts`.
+Queen and knight numbers were proved by the branch-and-bound solver in `src/chess/solver.ts` (the same solver the page runs in a Web Worker when a small board is not already in the table). They match OEIS [A075458](https://oeis.org/A075458) and [A006075](https://oeis.org/A006075) for those sizes. Larger queen and knight boards are omitted rather than guessed: the search’s best placement is only an upper bound until the search finishes, and an upper bound is not the minimum.
 
 Regenerate the table with `npm run precompute`. It refuses to write a value that disagrees with those OEIS sequences.
 
-The piece pictures on the board and in the piece picker are original SVG silhouettes in `src/chess/icons.ts`. They are not from a third-party set.
+The piece pictures are the light rook, knight, bishop, and queen from Colin M.L. Burnett’s standard set (the same drawings used on Wikipedia and by Lichess as “cburnett”). They are unmodified Wikimedia Commons files in `src/chess/pieces/`, available under the GPL (version 2 or later), the BSD license, and the GFDL. Attribution and the license text are in `src/chess/pieces/LICENSE`.
 
 ## Tests
 
@@ -104,19 +98,18 @@ The piece pictures on the board and in the piece picker are original SVG silhoue
 npm test
 ```
 
-- `tests/reachability.test.ts` — attacks for every piece, blocking, the rook/bishop/king constructions on every size through 16×16, pawn solutions, and the proof that blocking does not change the visited set.
-- `tests/solver.test.ts` — the solver against an exhaustive search on 4×4 (every piece) and 5×5 (queen, knight, pawn), the closed forms, the classic 8×8 queen (5) and knight (12) results, and a check that every stored witness really dominates and that unknown sizes stay unknown.
+- `tests/reachability.test.ts` — attacks for every piece, blocking, the rook and bishop constructions on every size through 16×16, and the proof that blocking does not change the visited set.
+- `tests/solver.test.ts` — the solver against an exhaustive search on 4×4 and 5×5, the closed forms, the classic 8×8 queen (5) and knight (12) results, and a check that every stored witness really dominates and that unknown sizes stay unknown.
 - `tests/game.test.ts` — placing, undo, hints, and saved scores.
 
 `npm run build` typechecks and writes the static site, including `manifest.webmanifest` and a service worker.
 
 ## Project layout
 
-- `src/chess/icons.ts` — original piece silhouettes
+- `src/chess/pieces/` — Cburnett piece SVGs and their license
 - `src/chess/reachability.ts` — attack and coverage rules
-- `src/chess/formulas.ts` — proved rook, bishop, and king numbers and placements
+- `src/chess/formulas.ts` — proved rook and bishop numbers and placements
 - `src/chess/solver.ts` — exact minimum dominating set
-- `src/chess/pawn.ts` — exact pawn minimum
-- `src/chess/table.ts` — proved queen, knight, and pawn results (`npm run precompute`)
+- `src/chess/table.ts` — proved queen and knight results (`npm run precompute`)
 - `src/solver.worker.ts` — looks up a proved minimum, or searches briefly for a small unknown board
 - `src/main.ts` — the page

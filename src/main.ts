@@ -12,7 +12,7 @@ import {
   type GameState,
 } from "./chess/game";
 import { coveredKeySet } from "./chess/reachability";
-import { pieceIconElement } from "./chess/icons";
+import { pieceIconImage } from "./chess/icons";
 import { knownMinimum, type KnownMinimum } from "./chess/minimum";
 import { readBest, readGame, writeBest, writeGame } from "./chess/storage";
 import {
@@ -27,17 +27,6 @@ import {
 } from "./chess/types";
 
 if (import.meta.env.PROD) registerSW({ immediate: true });
-
-const TOKEN_COLORS = [
-  "#9d2933",
-  "#1d4e89",
-  "#0f6e56",
-  "#8a4b05",
-  "#5b3a8c",
-  "#9a3412",
-  "#0f5f6b",
-  "#3f3f46",
-];
 
 type ModalState =
   | { kind: "none" }
@@ -91,7 +80,6 @@ app.innerHTML = `
         <div class="scroller" id="sizes" role="group" aria-labelledby="size-label"></div>
         <p class="control-label" id="piece-label" style="margin-top:10px">Piece</p>
         <div class="piece-row" id="pieces" role="group" aria-labelledby="piece-label"></div>
-        <p class="note pawn-note" id="pawn-note" hidden></p>
         <label class="switch">
           <input type="checkbox" id="blocking" />
           <span>Pieces block lines</span>
@@ -200,7 +188,7 @@ function wire(): void {
     if (inspecting) exitInspect();
     else enterInspect();
   });
-  must(".mark").append(pieceIconElement("queen"));
+  must(".mark").append(pieceIconImage("queen"));
   boardEl.addEventListener("keydown", onBoardKey);
   document.addEventListener("keydown", onDocumentKey);
   modalBack.addEventListener("click", (event) => {
@@ -249,7 +237,7 @@ function buildPieceButtons(): void {
     const symbol = document.createElement("span");
     symbol.className = "sym";
     symbol.setAttribute("aria-hidden", "true");
-    symbol.append(pieceIconElement(piece));
+    symbol.append(pieceIconImage(piece));
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = PIECE_LABEL[piece];
@@ -416,16 +404,6 @@ function render(): void {
   for (const button of piecesEl.querySelectorAll<HTMLButtonElement>(".piece-btn")) {
     button.setAttribute("aria-pressed", button.dataset.piece === state.piece ? "true" : "false");
   }
-  const pawnNote = must("#pawn-note");
-  if (state.piece === "pawn") {
-    pawnNote.hidden = false;
-    pawnNote.textContent =
-      "A pawn covers its own square and attacks one step diagonally toward the top. It does not attack straight ahead.";
-  } else {
-    pawnNote.hidden = true;
-    pawnNote.textContent = "";
-  }
-
   const covered = coveredKeySet(state.piece, state.placements, state.n, state.blocking);
   const total = state.n * state.n;
   const open = total - covered.size;
@@ -572,8 +550,7 @@ function syncBoard(covered: Set<string>): void {
       if (occupiedIndex >= 0) {
         const token = document.createElement("span");
         token.className = credited.has(occupiedIndex) ? "token credited" : "token";
-        token.style.background = TOKEN_COLORS[occupiedIndex % TOKEN_COLORS.length] ?? "#1a1612";
-        token.append(pieceIconElement(state.piece));
+        token.append(pieceIconImage(state.piece));
         button.append(token);
       }
       const parts = [algebraic(square)];
@@ -617,8 +594,6 @@ function fillRules(dialog: HTMLElement): void {
       <li><b>Bishop</b> attacks the diagonals.</li>
       <li><b>Queen</b> attacks as a rook and a bishop.</li>
       <li><b>Knight</b> attacks in an L and jumps.</li>
-      <li><b>King</b> attacks the neighbouring squares.</li>
-      <li><b>Pawn</b> attacks one step diagonally toward the top of the board. It does not attack straight ahead, sideways, or backward. Its own square still counts.</li>
     </ul>
     <p>Lines are open by default: pieces do not block each other. Turning blocking on credits the nearer piece when you inspect a square. For a single piece type the visited set stays the same, because the piece that stands on a line covers the squares beyond it.</p>
     <p>The minimum is the domination number. It is shown only when this app has proved it. Otherwise it says unknown.</p>
@@ -768,20 +743,21 @@ function applyCell(cell: number): void {
 function fitBoard(): void {
   const toolbar = must(".toolbar");
   const hintLine = must("#hint-line");
-  const short = window.innerHeight < 700;
   const banner = must("#mode-banner");
   const bannerH = banner.hidden ? 0 : banner.offsetHeight + 8;
-  const maxW = Math.max(120, stageEl.clientWidth - 40);
+  const desktop = window.matchMedia("(min-width: 960px)").matches;
+  const maxW = Math.max(120, stageEl.clientWidth - 36);
   let cell = Math.floor(maxW / state.n);
-  if (!short) {
+  if (desktop) {
     const maxH = stageEl.clientHeight - toolbar.offsetHeight - hintLine.offsetHeight - bannerH - 40;
     cell = Math.min(cell, Math.floor(Math.max(48, maxH) / state.n));
-  }
-  applyCell(cell);
-  if (!short) {
+    applyCell(cell);
     const overflow = toolbar.getBoundingClientRect().bottom - window.innerHeight;
     if (overflow > 0) applyCell(cell - Math.ceil(overflow / state.n) - 1);
+    return;
   }
+  // On a phone, use the screen width so a 16×16 piece stays large enough to read.
+  applyCell(cell);
 }
 
 function focusCursor(): void {

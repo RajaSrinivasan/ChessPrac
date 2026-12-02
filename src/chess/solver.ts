@@ -1,4 +1,4 @@
-import { bishopWitness, kingWitness, rookWitness } from "./formulas";
+import { bishopWitness, rookWitness } from "./formulas";
 import { attackSquares } from "./reachability";
 import {
   type PieceKind,
@@ -23,7 +23,7 @@ export type SolveOptions = {
    */
   blocking?: boolean;
   timeLimitMs?: number;
-  /** Run the search even for rook, bishop, and king, which have closed forms. */
+  /** Run the search even for rook and bishop, which have closed forms. */
   forceSearch?: boolean;
 };
 
@@ -39,9 +39,8 @@ export function solveDomination(options: SolveOptions): SolveResult {
     return { exact: false, count: null, witness: null };
   }
 
-  if (!forceSearch && (piece === "rook" || piece === "bishop" || piece === "king")) {
-    const witness =
-      piece === "rook" ? rookWitness(n) : piece === "bishop" ? bishopWitness(n) : kingWitness(n);
+  if (!forceSearch && (piece === "rook" || piece === "bishop")) {
+    const witness = piece === "rook" ? rookWitness(n) : bishopWitness(n);
     return { exact: true, count: witness.length, witness };
   }
 
@@ -128,7 +127,7 @@ export function solveDomination(options: SolveOptions): SolveResult {
 
     const remaining = popcount(uncovered);
     if (used + Math.ceil(remaining / maxPop) >= best) return;
-    if (piece === "knight" || piece === "king" || piece === "pawn") {
+    if (piece === "knight") {
       if (used + packing(uncovered) >= best) return;
     }
 

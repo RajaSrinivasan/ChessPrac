@@ -1,7 +1,7 @@
 import { PIECE_KINDS, type PieceKind, type Square, inRange } from "./types";
 
-const GAME_KEY = "chesspractise.v1.game";
-const BEST_KEY = "chesspractise.v1.best";
+export const GAME_STORAGE_KEY = "chesspractise.v1.game";
+export const BEST_STORAGE_KEY = "chesspractise.v1.best";
 
 export type SavedGame = {
   n: number;
@@ -40,12 +40,12 @@ export function writeBest(
   const previous = map[key];
   if (previous !== undefined && previous <= pieces) return previous;
   map[key] = pieces;
-  storage.setItem(BEST_KEY, JSON.stringify(map));
+  storage.setItem(BEST_STORAGE_KEY, JSON.stringify(map));
   return pieces;
 }
 
 export function readGame(storage: Pick<Storage, "getItem">): SavedGame | null {
-  const raw = storage.getItem(GAME_KEY);
+  const raw = storage.getItem(GAME_STORAGE_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<SavedGame>;
@@ -78,11 +78,11 @@ export function readGame(storage: Pick<Storage, "getItem">): SavedGame | null {
 }
 
 export function writeGame(storage: Pick<Storage, "setItem">, game: SavedGame): void {
-  storage.setItem(GAME_KEY, JSON.stringify(game));
+  storage.setItem(GAME_STORAGE_KEY, JSON.stringify(game));
 }
 
 function readBestMap(storage: Pick<Storage, "getItem">): BestMap {
-  const raw = storage.getItem(BEST_KEY);
+  const raw = storage.getItem(BEST_STORAGE_KEY);
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as unknown;

@@ -74,8 +74,7 @@ header {
   place-items: center;
 }
 
-.mark { color: #fffdf8; }
-.mark svg { width: 28px; height: 28px; display: block; }
+.mark img { width: 32px; height: 32px; display: block; }
 
 h1 {
   margin: 0;
@@ -139,7 +138,7 @@ main {
 
 .piece-row {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -154,12 +153,11 @@ main {
 }
 
 .piece-btn .sym {
-  width: 1.45rem;
-  height: 1.45rem;
+  width: 2rem;
+  height: 2rem;
   display: block;
-  color: currentColor;
 }
-.piece-btn .sym svg { width: 100%; height: 100%; display: block; }
+.piece-btn .sym img { width: 100%; height: 100%; display: block; object-fit: contain; }
 .piece-btn .name { font-size: 0.68rem; font-weight: 600; }
 
 .size-btn[aria-pressed="true"],
@@ -387,19 +385,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 
 .token {
-  width: 86%;
-  height: 86%;
-  border-radius: 22%;
+  width: 94%;
+  height: 94%;
   display: grid;
   place-items: center;
-  color: #fffdf8;
   position: relative;
   z-index: 1;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
 }
-.token svg { width: 80%; height: 80%; display: block; }
-
-.token.credited { box-shadow: 0 0 0 2px #fffdf8, 0 0 0 4px var(--gold); }
+.token img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.token.credited { filter: drop-shadow(0 0 1px #e8b931) drop-shadow(0 0 2px #1a1612); }
 
 .toolbar {
   display: flex;
@@ -486,7 +481,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   .app {
     height: 100vh;
     height: 100dvh;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     padding: 10px 10px 8px;
   }
   h1 { font-size: 1.15rem; }
