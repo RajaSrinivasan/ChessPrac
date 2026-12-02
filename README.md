@@ -18,7 +18,7 @@ npm run dev
 Vite prints a local URL, usually `http://localhost:5173`. Open that in **Safari** and in **Chrome**.
 
 - Click or tap an empty square to place the selected piece. Tap a piece already on the board to highlight the squares it covers.
-- Arrow keys move the cursor. Enter or Space places a piece (or selects one that is already there). `U` undoes. `H` asks for a hint. Esc closes a dialog.
+- Arrow keys move the cursor. Enter or Space places a piece (or selects one that is already there). `U` undoes. `H` asks for a hint. Esc leaves Inspect mode, or closes a dialog.
 - The dev server is for trying the game. The installable service worker is built for production.
 
 To try the installable build on the Mac:
@@ -49,7 +49,9 @@ One repo setting has to be on, or the workflow cannot deploy:
 
 1. Open the repository on GitHub → **Settings** → **Pages**.
 2. Under **Build and deployment**, set **Source** to **GitHub Actions** (not “Deploy from a branch”).
-3. Push to `main` (or run the “Deploy GitHub Pages” workflow by hand). The first run creates the `github-pages` environment.
+3. Push to `main` (or run the “Deploy GitHub Pages” workflow by hand). The first successful deploy creates the `github-pages` environment.
+
+The workflow run on the merge (`46863161049`) built the site and uploaded the artifact. The deploy step then failed with `HttpError: Not Found` (`Failed to create deployment (status: 404)`). That is what `actions/deploy-pages` returns while Pages is still set to deploy from a branch, because the Actions deployment API is not enabled yet. The Vite base path is already `/ChessPrac/`, which is the project-site path. Nothing else in the workflow was wrong. After you switch **Source** to **GitHub Actions**, re-run **Deploy GitHub Pages**. The failed run does not retry by itself. Until that re-run, Pages keeps serving the repository files, including the unbuilt `index.html`.
 
 The site is then:
 
@@ -63,8 +65,9 @@ GitHub Pages has to be available for this repository (a public repo, or a plan t
 2. Pick one piece: rook, bishop, knight, queen, king, or pawn.
 3. Place copies of that piece on empty squares. Each placement visits its own square and every square it attacks.
 4. Visit every square. Fewer pieces is better. Your best score for each piece, size, and blocking setting is kept in `localStorage` on this device.
-5. Undo, Reset, and Hint are always available. Hint points at one square. If your pieces so far are part of a known minimum solution, the hint says so. Otherwise it names the empty square that covers the most new squares, and it does not call that square optimal.
-6. Inspect (or tap a piece) shows which piece accounts for a square.
+5. A visited empty square shows a dark dot with a light ring in its center. A piece sits on its own square instead of the dot. Hint draws a dashed orange frame. Tapping a piece tints the squares it covers gold.
+6. Undo, Reset, and Hint are always available. Hint points at one square. If your pieces so far are part of a known minimum solution, the hint says so. Otherwise it names the empty square that covers the most new squares, and it does not call that square optimal.
+7. Inspect shows which piece accounts for a square. While it is on, a banner says so and the button label changes to **Done**. Done or Esc returns to placing pieces. Inspect stays on until you leave it, so you can check more than one square.
 
 ### Pawns
 
@@ -93,6 +96,8 @@ Queen and knight numbers were proved by the branch-and-bound solver in `src/ches
 
 Regenerate the table with `npm run precompute`. It refuses to write a value that disagrees with those OEIS sequences.
 
+The piece pictures on the board and in the piece picker are original SVG silhouettes in `src/chess/icons.ts`. They are not from a third-party set.
+
 ## Tests
 
 ```bash
@@ -107,6 +112,7 @@ npm test
 
 ## Project layout
 
+- `src/chess/icons.ts` — original piece silhouettes
 - `src/chess/reachability.ts` — attack and coverage rules
 - `src/chess/formulas.ts` — proved rook, bishop, and king numbers and placements
 - `src/chess/solver.ts` — exact minimum dominating set
