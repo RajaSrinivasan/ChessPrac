@@ -77,6 +77,8 @@ Pieces always block lines. A rook, bishop, or queen reaches the first piece on a
 
 Turn on **Opponent piece** and the next new game places one enemy piece of the same type on a random square. That square stays until you start another game (New game, Play again, or a new size or piece). You do not have to cover the enemy square. Squares it attacks still have to be visited, and they are marked so you cannot place on them. Its lines are blocked by your pieces, and yours are blocked by it. The proved minimum is hidden while an opponent piece is on the board.
 
+A new opponent square is chosen so that every remaining square can still be covered, when such a square exists. If no legal placement can cover a square that is still open, the board is stuck: the app says `Stuck: N squares can't be covered`. That is not a win. Undo and New game stay available.
+
 ### The minimum
 
 The number under **Minimum** is the domination number. It is shown only when this app has proved it.

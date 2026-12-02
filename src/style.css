@@ -244,7 +244,7 @@ main {
 }
 
 .stat.good b { color: var(--accent-strong); }
-.stat.over b { color: var(--warn); }
+.stat.over b, .stat.stuck b, .stat.stuck span { color: var(--warn); }
 
 .meter {
   margin-top: 8px;
@@ -428,7 +428,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: white;
 }
 
-.mode-banner {
+.mode-banner, .stuck-banner {
   width: min(100%, 560px);
   margin: 0;
   padding: 8px 12px;
@@ -440,6 +440,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   line-height: 1.35;
   text-align: center;
 }
+
+.stuck-banner { background: var(--warn); }
 
 .sr-only {
   position: absolute;
@@ -515,7 +517,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .toolbar, .hint-line, .mode-banner { flex-shrink: 0; }
+  .toolbar, .hint-line, .mode-banner, .stuck-banner { flex-shrink: 0; }
   .stage { justify-content: flex-start; padding-top: 4px; }
   main { min-height: 0; overflow: hidden; }
 }

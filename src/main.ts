@@ -5,8 +5,11 @@ import {
   emptyGame,
   goalSize,
   hint,
+  isStuck,
   isWon,
+  openCount,
   opponentAttackKeys,
+  uncoverableCount,
   piecesCovering,
   place,
   rerollOpponent,
@@ -112,6 +115,7 @@ app.innerHTML = `
         <p class="best-line" id="best-line"></p>
         <p class="coach" id="coach"></p>
         <p class="inspect-line" id="inspect-line"></p>
+        <p class="stuck-banner" id="stuck-banner" hidden></p>
       </section>
       <section class="stage">
         <div class="board-frame">
@@ -356,6 +360,7 @@ function onSquare(square: Square): void {
   hintSquare = null;
   hintMessage = "";
   const won = isWon(state);
+  const stuck = isStuck(state);
   if (won) rememberBest();
   persist();
   render();
@@ -363,7 +368,9 @@ function onSquare(square: Square): void {
   announce(
     won
       ? `Placed a ${PIECE_LABEL[state.piece].toLowerCase()} on ${name}. The board is covered.`
-      : `Placed a ${PIECE_LABEL[state.piece].toLowerCase()} on ${name}. ${openCount()} squares open.`,
+      : stuck
+        ? stuckText(openCount(state))
+        : `Placed a ${PIECE_LABEL[state.piece].toLowerCase()} on ${name}. ${openCount(state)} squares open.`,
   );
   if (!wonBefore && won) {
     modal = { kind: "win" };
@@ -385,7 +392,7 @@ function doUndo(): void {
 }
 
 function doHint(): void {
-  if (isWon(state)) return;
+  if (isWon(state) || isStuck(state)) return;
   const suggested = hint(state, state.opponent ? null : currentProof()?.witness ?? null);
   if (!suggested) return;
   hintSquare = suggested.square;
@@ -462,13 +469,14 @@ function render(): void {
   }
   const covered = coveredKeys(state);
   const total = goalSize(state);
-  const open = total - covered.size;
+  const open = openCount(state);
+  const stuck = isStuck(state);
   const proof = state.opponent ? null : currentProof();
   const count = state.placements.length;
 
   must("#stats").innerHTML = `
     <div class="stat ${proof && count > proof.count ? "over" : ""}"><b>${count}</b><span>Pieces</span></div>
-    <div class="stat"><b>${open}</b><span>Open</span></div>
+    <div class="stat ${stuck ? "stuck" : ""}"><b>${open}</b><span>${stuck ? "Can't cover" : "Open"}</span></div>
     <div class="stat ${proof && count === proof.count && open === 0 ? "good" : ""}"><b>${proof ? proof.count : "—"}</b><span>${proof ? "Minimum" : "Minimum unknown"}</span></div>
   `;
   const meter = must("#meter");
@@ -481,7 +489,19 @@ function render(): void {
     ? `Best saved score: ${best} ${best === 1 ? "piece" : "pieces"}.`
     : "No saved score for this puzzle yet.";
 
-  must("#coach").textContent = coaching(open, total, proof, count);
+  must("#coach").textContent = coaching(open, total, proof, count, stuck);
+  const stuckBanner = must("#stuck-banner");
+  const doomed = !stuck && state.placements.length === 0 ? uncoverableCount(state) : 0;
+  if (stuck) {
+    stuckBanner.hidden = false;
+    stuckBanner.textContent = stuckText(open);
+  } else if (doomed > 0) {
+    stuckBanner.hidden = false;
+    stuckBanner.textContent = `No starting square leaves every square coverable. This one leaves ${doomed} that cannot be covered.`;
+  } else {
+    stuckBanner.hidden = true;
+    stuckBanner.textContent = "";
+  }
   must("#hint-line").textContent = notice || (inspecting ? "" : hintMessage);
   must("#hint-line").classList.toggle("notice", notice.length > 0);
   must("#inspect-line").textContent = inspectText();
@@ -497,7 +517,7 @@ function render(): void {
     "aria-label",
     inspecting ? "Done inspecting, back to placing pieces" : "Inspect which piece covers a square",
   );
-  must<HTMLButtonElement>("#hint-btn").disabled = open === 0;
+  must<HTMLButtonElement>("#hint-btn").disabled = open === 0 || stuck;
   must<HTMLButtonElement>("#undo-btn").disabled = count === 0;
 
   syncBoard(covered);
@@ -505,7 +525,13 @@ function render(): void {
   fitBoard();
 }
 
-function coaching(open: number, total: number, proof: KnownMinimum | null, count: number): string {
+function stuckText(open: number): string {
+  const noun = open === 1 ? "square" : "squares";
+  return `Stuck: ${open} ${noun} can't be covered`;
+}
+
+function coaching(open: number, total: number, proof: KnownMinimum | null, count: number, stuck: boolean): string {
+  if (stuck) return `${stuckText(open)}. Undo, or start a new game.`;
   if (open === 0) {
     if (!proof) return "Board covered. The minimum for this size is not proved in this app.";
     if (count === proof.count) return "Board covered with the minimum number of pieces.";
@@ -669,7 +695,8 @@ function fillRules(dialog: HTMLElement): void {
       <li><b>Knight</b> attacks in an L and jumps.</li>
     </ul>
     <p>Pieces always block lines. A rook, bishop, or queen includes the first piece on a line and stops there. Knights jump. Placing a piece can cut a line that was open before, including the opponent’s line.</p>
-    <p>Opponent piece is optional. A new game places one enemy piece of the same type on a random square, and it stays there until the next new game. You do not have to cover that square. Squares it attacks still have to be visited, but you cannot put a piece on them. The minimum is not shown while an opponent piece is on the board.</p>
+    <p>Opponent piece is optional. A new game places one enemy piece of the same type on a random square, and it stays there until the next new game. You do not have to cover that square. Squares it attacks still have to be visited, but you cannot put a piece on them. The starting square avoids a board that already has squares no piece can cover, when such a square exists. The minimum is not shown while an opponent piece is on the board.</p>
+    <p>If the squares still open cannot be covered by any legal placement, the game is stuck. That is not a win. Undo, or start a new game.</p>
     <p>The minimum is the domination number. It is shown only when this app has proved it. Otherwise it says unknown.</p>
     <p>Visited squares are marked with a dot in the middle. A piece on a square replaces the dot. Hint draws an orange frame. Inspect tints the squares a selected piece covers.</p>
     <p><b>Keyboard:</b> arrows move, Enter places, U undoes, H hints. Esc leaves Inspect mode, or closes this dialog.</p>
@@ -858,10 +885,6 @@ function focusCursor(): void {
 
 function announce(message: string): void {
   must("#live").textContent = message;
-}
-
-function openCount(): number {
-  return goalSize(state) - coveredKeys(state).size;
 }
 
 function step(from: Square, dr: number, dc: number): Square | null {

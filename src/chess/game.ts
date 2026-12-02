@@ -31,18 +31,51 @@ export function emptyGame(n: number, piece: PieceKind, opponentOn = false): Game
     n,
     piece,
     placements: [],
-    opponent: opponentOn ? randomSquare(n) : null,
+    opponent: opponentOn ? chooseOpponentSquare(n, piece) : null,
   };
 }
 
 export function withOpponent(state: GameState, on: boolean): GameState {
   if (!on) return { ...state, placements: [], opponent: null };
-  return { ...state, placements: [], opponent: randomSquare(state.n) };
+  return { ...state, placements: [], opponent: chooseOpponentSquare(state.n, state.piece) };
 }
 
 export function rerollOpponent(state: GameState): GameState {
   if (!state.opponent) return { ...state, placements: [] };
-  return { ...state, placements: [], opponent: randomSquare(state.n) };
+  return { ...state, placements: [], opponent: chooseOpponentSquare(state.n, state.piece) };
+}
+
+/**
+ * Pick an opponent square that leaves every goal square coverable, when one
+ * exists. Blocking is included: a line stops at the opponent. If every square
+ * leaves something uncoverable, the square that leaves the fewest is used.
+ */
+export function chooseOpponentSquare(
+  n: number,
+  piece: PieceKind,
+  random: () => number = Math.random,
+): Square {
+  const squares: Square[] = [];
+  for (let r = 0; r < n; r += 1) {
+    for (let c = 0; c < n; c += 1) squares.push({ r, c });
+  }
+  for (let i = squares.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    const swap = squares[i]!;
+    squares[i] = squares[j]!;
+    squares[j] = swap;
+  }
+  let best = squares[0] ?? { r: 0, c: 0 };
+  let bestLeft = Number.POSITIVE_INFINITY;
+  for (const square of squares) {
+    const left = uncoverableCount({ n, piece, placements: [], opponent: square });
+    if (left === 0) return square;
+    if (left < bestLeft) {
+      bestLeft = left;
+      best = square;
+    }
+  }
+  return best;
 }
 
 export function isOccupied(state: GameState, square: Square): boolean {
@@ -94,7 +127,54 @@ export function coveredKeys(state: GameState): Set<string> {
 }
 
 export function isWon(state: GameState): boolean {
-  return coveredKeys(state).size === goalSize(state);
+  return openCount(state) === 0;
+}
+
+export function openCount(state: GameState): number {
+  return goalSize(state) - coveredKeys(state).size;
+}
+
+/** Goal squares that are not covered yet. */
+export function openKeySet(state: GameState): Set<string> {
+  const covered = coveredKeys(state);
+  const open = new Set<string>();
+  const opponentKey = state.opponent ? squareKey(state.opponent) : null;
+  for (let r = 0; r < state.n; r += 1) {
+    for (let c = 0; c < state.n; c += 1) {
+      const key = squareKey({ r, c });
+      if (key === opponentKey || covered.has(key)) continue;
+      open.add(key);
+    }
+  }
+  return open;
+}
+
+/**
+ * True when open squares remain and no legal placement covers any of them.
+ * Lines stop at pieces already on the board, including the opponent.
+ * A stuck board is not a win.
+ */
+export function isStuck(state: GameState): boolean {
+  const open = openKeySet(state);
+  if (open.size === 0) return false;
+  return !legalSquares(state).some((square) => coversOpen(state, square, open));
+}
+
+/**
+ * Goal squares that no single legal placement can cover, with current
+ * blockers. Later pieces can only block more lines, and a player piece cannot
+ * be placed on a square the opponent attacks, so these stay uncoverable.
+ */
+export function uncoverableCount(state: GameState): number {
+  const open = openKeySet(state);
+  if (open.size === 0) return 0;
+  for (const square of legalSquares(state)) {
+    for (const key of coverageKeys(state, square)) {
+      open.delete(key);
+      if (open.size === 0) return 0;
+    }
+  }
+  return open.size;
 }
 
 export function squaresCoveredBy(
@@ -134,11 +214,10 @@ export function hint(
   state: GameState,
   optimalWitness: readonly Square[] | null,
 ): Hint | null {
-  if (isWon(state)) return null;
-  const occupied = new Set(state.placements.map((square) => squareKey(square)));
-  if (state.opponent) occupied.add(squareKey(state.opponent));
-  const forbidden = opponentAttackKeys(state);
+  if (isWon(state) || isStuck(state)) return null;
   const covered = coveredKeys(state);
+  const open = openKeySet(state);
+  const legal = legalSquares(state);
 
   if (
     optimalWitness &&
@@ -147,30 +226,63 @@ export function hint(
     let best: Square | null = null;
     let bestGain = -1;
     for (const square of optimalWitness) {
-      if (occupied.has(squareKey(square)) || forbidden.has(squareKey(square))) continue;
+      if (!legal.some((item) => item.r === square.r && item.c === square.c)) continue;
+      if (!coversOpen(state, square, open)) continue;
       const gain = gainOf(state, square, covered);
       if (gain > bestGain) {
         bestGain = gain;
         best = square;
       }
     }
-    if (best && bestGain > 0) return { square: best, fromOptimal: true };
+    if (best) return { square: best, fromOptimal: true };
   }
 
   let best: Square | null = null;
-  let bestGain = -1;
-  for (let r = 0; r < state.n; r += 1) {
-    for (let c = 0; c < state.n; c += 1) {
-      const square = { r, c };
-      if (occupied.has(squareKey(square)) || forbidden.has(squareKey(square))) continue;
-      const gain = gainOf(state, square, covered);
-      if (gain > bestGain) {
-        bestGain = gain;
-        best = square;
-      }
+  let bestGain = Number.NEGATIVE_INFINITY;
+  for (const square of legal) {
+    if (!coversOpen(state, square, open)) continue;
+    const gain = gainOf(state, square, covered);
+    if (gain > bestGain) {
+      bestGain = gain;
+      best = square;
     }
   }
   return best ? { square: best, fromOptimal: false } : null;
+}
+
+function legalSquares(state: GameState): Square[] {
+  const occupied = new Set(state.placements.map((square) => squareKey(square)));
+  if (state.opponent) occupied.add(squareKey(state.opponent));
+  const forbidden = opponentAttackKeys(state);
+  const squares: Square[] = [];
+  for (let r = 0; r < state.n; r += 1) {
+    for (let c = 0; c < state.n; c += 1) {
+      const key = squareKey({ r, c });
+      if (occupied.has(key) || forbidden.has(key)) continue;
+      squares.push({ r, c });
+    }
+  }
+  return squares;
+}
+
+/** Squares the piece on `square` would cover, including its own square. */
+function coverageKeys(state: GameState, square: Square): Set<string> {
+  const occupied = new Set(state.placements.map((item) => squareKey(item)));
+  occupied.add(squareKey(square));
+  if (state.opponent) occupied.add(squareKey(state.opponent));
+  const keys = new Set<string>();
+  for (const covered of coveredByPiece(state.piece, square, state.n, occupied)) {
+    keys.add(squareKey(covered));
+  }
+  if (state.opponent) keys.delete(squareKey(state.opponent));
+  return keys;
+}
+
+function coversOpen(state: GameState, square: Square, open: Set<string>): boolean {
+  for (const key of coverageKeys(state, square)) {
+    if (open.has(key)) return true;
+  }
+  return false;
 }
 
 function gainOf(state: GameState, square: Square, covered: Set<string>): number {

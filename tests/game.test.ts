@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  chooseOpponentSquare,
   coveredKeys,
   goalSize,
   hint,
+  isStuck,
   isWon,
+  openCount,
   opponentAttackKeys,
   place,
+  uncoverableCount,
   undo,
   type GameState,
 } from "../src/chess/game";
+import type { PieceKind } from "../src/chess/types";
 import { rookWitness } from "../src/chess/formulas";
 import {
   BEST_STORAGE_KEY,
@@ -213,5 +218,54 @@ describe("opponent piece", () => {
     const undone = undo(placed);
     expect(undone.opponent).toEqual({ r: 0, c: 2 });
     expect(undone.placements).toHaveLength(0);
+  });
+});
+
+function playUntilBlocked(state: GameState): GameState {
+  for (let guard = 0; guard < 300 && !isWon(state) && !isStuck(state); guard += 1) {
+    const suggested = hint(state, null);
+    expect(suggested, "a non-stuck board still has a useful placement").not.toBeNull();
+    const next = place(state, suggested!.square);
+    expect(next.placements).toHaveLength(state.placements.length + 1);
+    state = next;
+  }
+  return state;
+}
+
+describe("stuck boards", () => {
+  it("is not stuck before any pieces are placed with no opponent", () => {
+    const state: GameState = { n: 8, piece: "queen", placements: [], opponent: null };
+    expect(isStuck(state)).toBe(false);
+    expect(uncoverableCount(state)).toBe(0);
+    expect(isWon(state)).toBe(false);
+  });
+
+  it("reproduces a stuck end when a bishop opponent blocks the only lines", () => {
+    const start: GameState = {
+      n: 4,
+      piece: "bishop",
+      placements: [],
+      opponent: { r: 0, c: 0 },
+    };
+    expect(uncoverableCount(start)).toBeGreaterThan(0);
+    expect(isStuck(start)).toBe(false);
+    const finished = playUntilBlocked(start);
+    expect(isWon(finished)).toBe(false);
+    expect(isStuck(finished)).toBe(true);
+    expect(openCount(finished)).toBeGreaterThan(0);
+    expect(hint(finished, null)).toBeNull();
+    expect(isStuck(undo(finished))).toBe(false);
+  });
+
+  it("picks an opponent square that leaves every square coverable when one exists", () => {
+    const pieces: PieceKind[] = ["rook", "bishop", "knight", "queen"];
+    for (const piece of pieces) {
+      for (let n = 4; n <= 8; n += 1) {
+        const square = chooseOpponentSquare(n, piece, () => 0.17);
+        const state: GameState = { n, piece, placements: [], opponent: square };
+        expect(uncoverableCount(state), `${piece} ${n} at ${square.r},${square.c}`).toBe(0);
+        expect(isStuck(state), `${piece} ${n}`).toBe(false);
+      }
+    }
   });
 });

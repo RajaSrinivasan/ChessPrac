@@ -41,7 +41,7 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        cacheId: "chesspractise-v3",
+        cacheId: "chesspractise-v4",
       },
     }),
   ],
