@@ -31,51 +31,18 @@ export function emptyGame(n: number, piece: PieceKind, opponentOn = false): Game
     n,
     piece,
     placements: [],
-    opponent: opponentOn ? chooseOpponentSquare(n, piece) : null,
+    opponent: opponentOn ? randomSquare(n) : null,
   };
 }
 
 export function withOpponent(state: GameState, on: boolean): GameState {
   if (!on) return { ...state, placements: [], opponent: null };
-  return { ...state, placements: [], opponent: chooseOpponentSquare(state.n, state.piece) };
+  return { ...state, placements: [], opponent: randomSquare(state.n) };
 }
 
 export function rerollOpponent(state: GameState): GameState {
   if (!state.opponent) return { ...state, placements: [] };
-  return { ...state, placements: [], opponent: chooseOpponentSquare(state.n, state.piece) };
-}
-
-/**
- * Pick an opponent square that leaves every goal square coverable, when one
- * exists. Blocking is included: a line stops at the opponent. If every square
- * leaves something uncoverable, the square that leaves the fewest is used.
- */
-export function chooseOpponentSquare(
-  n: number,
-  piece: PieceKind,
-  random: () => number = Math.random,
-): Square {
-  const squares: Square[] = [];
-  for (let r = 0; r < n; r += 1) {
-    for (let c = 0; c < n; c += 1) squares.push({ r, c });
-  }
-  for (let i = squares.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    const swap = squares[i]!;
-    squares[i] = squares[j]!;
-    squares[j] = swap;
-  }
-  let best = squares[0] ?? { r: 0, c: 0 };
-  let bestLeft = Number.POSITIVE_INFINITY;
-  for (const square of squares) {
-    const left = uncoverableCount({ n, piece, placements: [], opponent: square });
-    if (left === 0) return square;
-    if (left < bestLeft) {
-      bestLeft = left;
-      best = square;
-    }
-  }
-  return best;
+  return { ...state, placements: [], opponent: randomSquare(state.n) };
 }
 
 export function isOccupied(state: GameState, square: Square): boolean {
@@ -158,23 +125,6 @@ export function isStuck(state: GameState): boolean {
   const open = openKeySet(state);
   if (open.size === 0) return false;
   return !legalSquares(state).some((square) => coversOpen(state, square, open));
-}
-
-/**
- * Goal squares that no single legal placement can cover, with current
- * blockers. Later pieces can only block more lines, and a player piece cannot
- * be placed on a square the opponent attacks, so these stay uncoverable.
- */
-export function uncoverableCount(state: GameState): number {
-  const open = openKeySet(state);
-  if (open.size === 0) return 0;
-  for (const square of legalSquares(state)) {
-    for (const key of coverageKeys(state, square)) {
-      open.delete(key);
-      if (open.size === 0) return 0;
-    }
-  }
-  return open.size;
 }
 
 export function squaresCoveredBy(

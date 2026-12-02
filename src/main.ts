@@ -9,7 +9,6 @@ import {
   isWon,
   openCount,
   opponentAttackKeys,
-  uncoverableCount,
   piecesCovering,
   place,
   rerollOpponent,
@@ -491,17 +490,8 @@ function render(): void {
 
   must("#coach").textContent = coaching(open, total, proof, count, stuck);
   const stuckBanner = must("#stuck-banner");
-  const doomed = !stuck && state.placements.length === 0 ? uncoverableCount(state) : 0;
-  if (stuck) {
-    stuckBanner.hidden = false;
-    stuckBanner.textContent = stuckText(open);
-  } else if (doomed > 0) {
-    stuckBanner.hidden = false;
-    stuckBanner.textContent = `No starting square leaves every square coverable. This one leaves ${doomed} that cannot be covered.`;
-  } else {
-    stuckBanner.hidden = true;
-    stuckBanner.textContent = "";
-  }
+  stuckBanner.hidden = !stuck;
+  stuckBanner.textContent = stuck ? stuckText(open) : "";
   must("#hint-line").textContent = notice || (inspecting ? "" : hintMessage);
   must("#hint-line").classList.toggle("notice", notice.length > 0);
   must("#inspect-line").textContent = inspectText();
@@ -695,7 +685,7 @@ function fillRules(dialog: HTMLElement): void {
       <li><b>Knight</b> attacks in an L and jumps.</li>
     </ul>
     <p>Pieces always block lines. A rook, bishop, or queen includes the first piece on a line and stops there. Knights jump. Placing a piece can cut a line that was open before, including the opponent’s line.</p>
-    <p>Opponent piece is optional. A new game places one enemy piece of the same type on a random square, and it stays there until the next new game. You do not have to cover that square. Squares it attacks still have to be visited, but you cannot put a piece on them. The starting square avoids a board that already has squares no piece can cover, when such a square exists. The minimum is not shown while an opponent piece is on the board.</p>
+    <p>Opponent piece is optional. A new game places one enemy piece of the same type on a random square, and it stays there until the next new game. You do not have to cover that square. Squares it attacks still have to be visited, but you cannot put a piece on them. The minimum is not shown while an opponent piece is on the board.</p>
     <p>If the squares still open cannot be covered by any legal placement, the game is stuck. That is not a win. Undo, or start a new game.</p>
     <p>The minimum is the domination number. It is shown only when this app has proved it. Otherwise it says unknown.</p>
     <p>Visited squares are marked with a dot in the middle. A piece on a square replaces the dot. Hint draws an orange frame. Inspect tints the squares a selected piece covers.</p>
