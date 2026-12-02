@@ -64,16 +64,18 @@ GitHub Pages has to be available for this repository (a public repo, or a plan t
 1. Pick a board from **4×4 through 16×16**.
 2. Pick one piece: rook, bishop, knight, or queen.
 3. Place copies of that piece on empty squares. Each placement visits its own square and every square it attacks.
-4. Visit every square. Fewer pieces is better. Your best score for each piece, size, and blocking setting is kept in `localStorage` on this device.
+4. Visit every square. Fewer pieces is better. Your best score for each piece and size is kept in `localStorage` on this device.
 5. A visited empty square shows a dark dot with a light ring in its center. A piece sits on its own square instead of the dot. Hint draws a dashed orange frame. Tapping a piece tints the squares it covers gold.
 6. Undo, Reset, and Hint are always available. Hint points at one square. If your pieces so far are part of a known minimum solution, the hint says so. Otherwise it names the empty square that covers the most new squares, and it does not call that square optimal.
 7. Inspect shows which piece accounts for a square. While it is on, a banner says so and the button label changes to **Done**. Done or Esc returns to placing pieces. Inspect stays on until you leave it, so you can check more than one square.
 
-### Blocking
+### Lines
 
-The default is the classic domination rule: **pieces do not block lines**. Sliding attacks are the same as on an empty board.
+Pieces always block lines. A rook, bishop, or queen reaches the first piece on a line, includes that square, and stops. Knights jump. Putting a piece down can cut a line that another piece was using, so coverage is recalculated from the whole board.
 
-There is a **Pieces block lines** switch. For a single piece type it does **not** change which squares end up visited. A rook, bishop, or queen that stands on a line re-covers the squares beyond it, so the union of visited squares matches the open-line rule. What does change is the credit in Inspect: the nearer piece is the one that reaches a square once the line is blocked. Knights jump, so they are unaffected either way. The minimum does not change when the switch is on. Randomized tests check that the visited sets match.
+### Opponent piece
+
+Turn on **Opponent piece** and the next new game places one enemy piece of the same type on a random square. That square stays until you start another game (New game, Play again, or a new size or piece). You do not have to cover the enemy square. Squares it attacks still have to be visited, and they are marked so you cannot place on them. Its lines are blocked by your pieces, and yours are blocked by it. The proved minimum is hidden while an opponent piece is on the board.
 
 ### The minimum
 
@@ -82,7 +84,7 @@ The number under **Minimum** is the domination number. It is shown only when thi
 | Piece | Boards with a proved minimum |
 | --- | --- |
 | Rook | Every size. The number is **n**. One rank of rooks is enough, and fewer than n always leaves a square where an empty rank crosses an empty file. |
-| Bishop | Every size. The number is **n**. One bishop on each square of a central rank works, and a bishop covers at most one square of any single file. Those bishops do not share a diagonal, so blocking does not change the placement. |
+| Bishop | Every size. The number is **n**. One bishop on each square of a central rank works, and those bishops share no diagonal, so they do not block one another. |
 | Queen | 4×4 through 13×13: **2, 3, 3, 4, 5, 5, 5, 5, 6, 7**. 14×14, 15×15, and 16×16 say **unknown**. |
 | Knight | 4×4 through 11×11: **4, 5, 8, 10, 12, 14, 16, 21**. 12×12 through 16×16 say **unknown**. |
 
@@ -98,7 +100,7 @@ The piece pictures are the light rook, knight, bishop, and queen from Colin M.L.
 npm test
 ```
 
-- `tests/reachability.test.ts` — attacks for every piece, blocking, the rook and bishop constructions on every size through 16×16, and the proof that blocking does not change the visited set.
+- `tests/reachability.test.ts` — attacks for every piece, lines that stop at the first piece, and the rook and bishop constructions on every size through 16×16.
 - `tests/solver.test.ts` — the solver against an exhaustive search on 4×4 and 5×5, the closed forms, the classic 8×8 queen (5) and knight (12) results, and a check that every stored witness really dominates and that unknown sizes stay unknown.
 - `tests/game.test.ts` — placing, undo, hints, and saved scores.
 

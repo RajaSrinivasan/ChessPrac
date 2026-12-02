@@ -1,17 +1,21 @@
 import "./style.css";
 import { registerSW } from "virtual:pwa-register";
 import {
+  coveredKeys,
   emptyGame,
+  goalSize,
   hint,
   isWon,
+  opponentAttackKeys,
   piecesCovering,
   place,
+  rerollOpponent,
   resetPlacements,
   squaresCoveredBy,
   undo,
+  withOpponent,
   type GameState,
 } from "./chess/game";
-import { coveredKeySet } from "./chess/reachability";
 import { pieceIconImage } from "./chess/icons";
 import { knownMinimum, type KnownMinimum } from "./chess/minimum";
 import { readBest, readGame, writeBest, writeGame } from "./chess/storage";
@@ -26,7 +30,21 @@ import {
   type Square,
 } from "./chess/types";
 
-if (import.meta.env.PROD) registerSW({ immediate: true });
+if (import.meta.env.PROD) {
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_url, registration) {
+      if (!registration) return;
+      const refresh = () => {
+        registration.update().catch(() => {});
+      };
+      refresh();
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") refresh();
+      });
+    },
+  });
+}
 
 type ModalState =
   | { kind: "none" }
@@ -53,7 +71,9 @@ let hintMessage = "";
 let cursor: Square = centerOf(state.n);
 let modal: ModalState = { kind: "none" };
 let requestId = 0;
-let proved: KnownMinimum | null = knownMinimum(state.piece, state.n, state.blocking);
+let proved: KnownMinimum | null = knownMinimum(state.piece, state.n);
+let notice = "";
+let noticeTimer = 0;
 const sessionProofs = new Map<string, KnownMinimum>();
 
 const app = document.querySelector<HTMLElement>("#app");
@@ -81,10 +101,10 @@ app.innerHTML = `
         <p class="control-label" id="piece-label" style="margin-top:10px">Piece</p>
         <div class="piece-row" id="pieces" role="group" aria-labelledby="piece-label"></div>
         <label class="switch">
-          <input type="checkbox" id="blocking" />
-          <span>Pieces block lines</span>
+          <input type="checkbox" id="opponent" />
+          <span>Opponent piece</span>
         </label>
-        <p class="note blocking-note">Off is the classic domination rule. For one piece type, blocking does not change which squares are visited — a piece on a line re-covers it — but Inspect credits the nearer piece.</p>
+        <p class="note" id="opponent-note">When this is on, a new game starts with one enemy piece of the same type on a random square. That square stays until you start another game. You do not cover it. Squares it attacks still count, but you cannot place on them.</p>
         <div class="stats" id="stats"></div>
         <div class="meter" id="meter" role="meter" aria-label="Squares covered" aria-valuemin="0">
           <span id="meter-bar"></span>
@@ -105,7 +125,7 @@ app.innerHTML = `
         <p class="hint-line" id="hint-line"></p>
         <div class="toolbar">
           <button type="button" class="tool-btn" id="undo-btn">Undo</button>
-          <button type="button" class="tool-btn" id="reset-btn">Reset</button>
+          <button type="button" class="tool-btn" id="reset-btn">New game</button>
           <button type="button" class="tool-btn" id="hint-btn">Hint</button>
           <button type="button" class="tool-btn" id="inspect-btn" aria-pressed="false">Inspect</button>
         </div>
@@ -123,7 +143,7 @@ const ranksEl = must("#ranks");
 const filesEl = must("#files");
 const wrapEl = must<HTMLDivElement>("#board-wrap");
 const stageEl = must(".stage");
-const blockingInput = must<HTMLInputElement>("#blocking");
+const opponentInput = must<HTMLInputElement>("#opponent");
 const modalBack = must<HTMLDivElement>("#modal-back");
 const installBtn = must<HTMLButtonElement>("#install-btn");
 
@@ -154,32 +174,48 @@ function wire(): void {
     modal = { kind: "rules" };
     renderModal();
   });
-  blockingInput.addEventListener("change", () => {
-    state = { ...state, blocking: blockingInput.checked };
-    hintSquare = null;
-    hintMessage = "";
-    requestProof();
-    persist();
-    render();
-    announce(blockingInput.checked ? "Lines are blocked." : "Lines are open.");
+  opponentInput.addEventListener("change", () => {
+    const turnOn = opponentInput.checked;
+    const apply = () => {
+      state = withOpponent(state, turnOn);
+      selected = null;
+      inspected = null;
+      hintSquare = null;
+      hintMessage = "";
+      clearNotice();
+      requestProof();
+      persist();
+      render();
+      announce(turnOn ? "An opponent piece is on the board." : "Opponent piece removed.");
+    };
+    if (state.placements.length === 0) {
+      apply();
+      return;
+    }
+    opponentInput.checked = state.opponent !== null;
+    modal = {
+      kind: "confirm",
+      message: "Change the opponent setting? The pieces you placed will be cleared.",
+      confirmLabel: "Change",
+      onConfirm: apply,
+    };
+    renderModal();
   });
   must("#undo-btn").addEventListener("click", () => doUndo());
   must("#reset-btn").addEventListener("click", () => {
-    if (state.placements.length === 0) return;
+    if (state.placements.length === 0 && !state.opponent) return;
+    const apply = () => startNewGame();
+    if (state.placements.length === 0) {
+      apply();
+      return;
+    }
     modal = {
       kind: "confirm",
-      message: "Clear every piece from the board?",
-      confirmLabel: "Reset",
-      onConfirm: () => {
-        state = resetPlacements(state);
-        selected = null;
-        inspected = null;
-        hintSquare = null;
-        hintMessage = "";
-        persist();
-        render();
-        announce("Board cleared.");
-      },
+      message: state.opponent
+        ? "Start a new game? Your pieces are cleared and the opponent moves to a new square."
+        : "Start a new game? Your pieces will be cleared.",
+      confirmLabel: "New game",
+      onConfirm: apply,
     };
     renderModal();
   });
@@ -220,7 +256,7 @@ function buildSizeButtons(): void {
     button.dataset.size = String(n);
     button.setAttribute("aria-pressed", "false");
     button.addEventListener("click", () => changeSetup(() => {
-      state = emptyGame(n, state.piece, state.blocking);
+      state = emptyGame(n, state.piece, state.opponent !== null);
       afterSetupChange();
     }));
     sizesEl.append(button);
@@ -243,11 +279,23 @@ function buildPieceButtons(): void {
     name.textContent = PIECE_LABEL[piece];
     button.append(symbol, name);
     button.addEventListener("click", () => changeSetup(() => {
-      state = emptyGame(state.n, piece, state.blocking);
+      state = emptyGame(state.n, piece, state.opponent !== null);
       afterSetupChange();
     }));
     piecesEl.append(button);
   }
+}
+
+function startNewGame(): void {
+  state = state.opponent ? rerollOpponent(state) : resetPlacements(state);
+  selected = null;
+  inspected = null;
+  hintSquare = null;
+  hintMessage = "";
+  clearNotice();
+  persist();
+  render();
+  announce(state.opponent ? "New game. The opponent has a new square." : "New game.");
 }
 
 function afterSetupChange(): void {
@@ -283,6 +331,14 @@ function onSquare(square: Square): void {
     inspected = square;
     selected = index >= 0 ? index : null;
     render();
+    return;
+  }
+  if (state.opponent && squareKey(state.opponent) === squareKey(square)) {
+    flash("The opponent occupies that square.");
+    return;
+  }
+  if (opponentAttackKeys(state).has(squareKey(square))) {
+    flash("The opponent attacks this square. You can cover it, but you cannot place a piece here.");
     return;
   }
   if (index >= 0) {
@@ -330,7 +386,7 @@ function doUndo(): void {
 
 function doHint(): void {
   if (isWon(state)) return;
-  const suggested = hint(state, currentProof()?.witness ?? null);
+  const suggested = hint(state, state.opponent ? null : currentProof()?.witness ?? null);
   if (!suggested) return;
   hintSquare = suggested.square;
   const name = algebraic(suggested.square);
@@ -397,17 +453,17 @@ function onDocumentKey(event: KeyboardEvent): void {
 }
 
 function render(): void {
-  blockingInput.checked = state.blocking;
+  opponentInput.checked = state.opponent !== null;
   for (const button of sizesEl.querySelectorAll<HTMLButtonElement>(".size-btn")) {
     button.setAttribute("aria-pressed", button.dataset.size === String(state.n) ? "true" : "false");
   }
   for (const button of piecesEl.querySelectorAll<HTMLButtonElement>(".piece-btn")) {
     button.setAttribute("aria-pressed", button.dataset.piece === state.piece ? "true" : "false");
   }
-  const covered = coveredKeySet(state.piece, state.placements, state.n, state.blocking);
-  const total = state.n * state.n;
+  const covered = coveredKeys(state);
+  const total = goalSize(state);
   const open = total - covered.size;
-  const proof = currentProof();
+  const proof = state.opponent ? null : currentProof();
   const count = state.placements.length;
 
   must("#stats").innerHTML = `
@@ -420,13 +476,14 @@ function render(): void {
   meter.setAttribute("aria-valuenow", String(covered.size));
   must<HTMLElement>("#meter-bar").style.width = `${(covered.size / total) * 100}%`;
 
-  const best = storage ? readBest(storage, state.piece, state.n, state.blocking) : null;
+  const best = storage ? readBest(storage, state.piece, state.n, state.opponent !== null) : null;
   must("#best-line").textContent = best
     ? `Best saved score: ${best} ${best === 1 ? "piece" : "pieces"}.`
     : "No saved score for this puzzle yet.";
 
   must("#coach").textContent = coaching(open, total, proof, count);
-  must("#hint-line").textContent = inspecting ? "" : hintMessage;
+  must("#hint-line").textContent = notice || (inspecting ? "" : hintMessage);
+  must("#hint-line").classList.toggle("notice", notice.length > 0);
   must("#inspect-line").textContent = inspectText();
   const banner = must("#mode-banner");
   banner.hidden = !inspecting;
@@ -534,9 +591,11 @@ function syncBoard(covered: Set<string>): void {
       const button = cells.get(key);
       if (!button) continue;
       const dark = (r + c) % 2 === 0;
+      const isOpponent = state.opponent?.r === r && state.opponent.c === c;
       const isCovered = covered.has(key);
       const occupiedIndex = state.placements.findIndex((placed) => placed.r === r && placed.c === c);
       const hinted = hintSquare?.r === r && hintSquare.c === c;
+      const noPlace = !isOpponent && occupiedIndex < 0 && opponentAttackKeys(state).has(key);
       button.className = [
         "sq",
         dark ? "dark" : "",
@@ -544,6 +603,7 @@ function syncBoard(covered: Set<string>): void {
         lit.has(key) ? "lit" : "",
         hinted ? "hinted" : "",
         occupiedIndex >= 0 ? "occupied" : "",
+        isOpponent ? "opponent" : "",
       ].filter(Boolean).join(" ");
       button.tabIndex = cursor.r === r && cursor.c === c ? 0 : -1;
       button.replaceChildren();
@@ -552,11 +612,24 @@ function syncBoard(covered: Set<string>): void {
         token.className = credited.has(occupiedIndex) ? "token credited" : "token";
         token.append(pieceIconImage(state.piece));
         button.append(token);
+      } else if (isOpponent) {
+        const token = document.createElement("span");
+        token.className = "token opponent-token";
+        token.append(pieceIconImage(state.piece, "black"));
+        button.append(token);
+      }
+      if (noPlace) {
+        const ban = document.createElement("span");
+        ban.className = "ban";
+        ban.setAttribute("aria-hidden", "true");
+        button.append(ban);
       }
       const parts = [algebraic(square)];
-      if (occupiedIndex >= 0) parts.push(PIECE_LABEL[state.piece]);
+      if (isOpponent) parts.push(`opponent ${PIECE_LABEL[state.piece]}`);
+      else if (occupiedIndex >= 0) parts.push(PIECE_LABEL[state.piece]);
       else if (isCovered) parts.push("covered");
       else parts.push("empty");
+      if (noPlace) parts.push("opponent attacks, no placement");
       if (hinted) parts.push("suggested");
       button.setAttribute("aria-label", parts.join(", "));
       button.setAttribute("aria-selected", cursor.r === r && cursor.c === c ? "true" : "false");
@@ -595,7 +668,8 @@ function fillRules(dialog: HTMLElement): void {
       <li><b>Queen</b> attacks as a rook and a bishop.</li>
       <li><b>Knight</b> attacks in an L and jumps.</li>
     </ul>
-    <p>Lines are open by default: pieces do not block each other. Turning blocking on credits the nearer piece when you inspect a square. For a single piece type the visited set stays the same, because the piece that stands on a line covers the squares beyond it.</p>
+    <p>Pieces always block lines. A rook, bishop, or queen includes the first piece on a line and stops there. Knights jump. Placing a piece can cut a line that was open before, including the opponent’s line.</p>
+    <p>Opponent piece is optional. A new game places one enemy piece of the same type on a random square, and it stays there until the next new game. You do not have to cover that square. Squares it attacks still have to be visited, but you cannot put a piece on them. The minimum is not shown while an opponent piece is on the board.</p>
     <p>The minimum is the domination number. It is shown only when this app has proved it. Otherwise it says unknown.</p>
     <p>Visited squares are marked with a dot in the middle. A piece on a square replaces the dot. Hint draws an orange frame. Inspect tints the squares a selected piece covers.</p>
     <p><b>Keyboard:</b> arrows move, Enter places, U undoes, H hints. Esc leaves Inspect mode, or closes this dialog.</p>
@@ -638,14 +712,8 @@ function fillWin(dialog: HTMLElement): void {
   actions.className = "modal-actions";
   const review = button("Review board", "text-btn", () => closeModal());
   const again = button("Play again", "text-btn primary", () => {
-    state = resetPlacements(state);
-    selected = null;
-    inspected = null;
-    hintSquare = null;
-    hintMessage = "";
-    persist();
+    startNewGame();
     closeModal();
-    render();
   });
   actions.append(review, again);
   dialog.append(actions);
@@ -691,7 +759,11 @@ function closeModal(): void {
 
 function requestProof(): void {
   const key = proofKey(state);
-  const known = knownMinimum(state.piece, state.n, state.blocking) ?? sessionProofs.get(key) ?? null;
+  if (state.opponent) {
+    proved = null;
+    return;
+  }
+  const known = knownMinimum(state.piece, state.n) ?? sessionProofs.get(key) ?? null;
   proved = known;
   if (known) return;
   requestId += 1;
@@ -699,21 +771,21 @@ function requestProof(): void {
     id: requestId,
     n: state.n,
     piece: state.piece,
-    blocking: state.blocking,
   });
 }
 
 function currentProof(): KnownMinimum | null {
+  if (state.opponent) return null;
   return proved && proved.count > 0 ? proved : null;
 }
 
 function proofKey(game: GameState): string {
-  return `${game.piece}:${game.n}:${game.blocking ? 1 : 0}`;
+  return `${game.piece}:${game.n}`;
 }
 
 function rememberBest(): void {
   if (!storage || !isWon(state)) return;
-  writeBest(storage, state.piece, state.n, state.blocking, state.placements.length);
+  writeBest(storage, state.piece, state.n, state.placements.length, state.opponent !== null);
 }
 
 function persist(): void {
@@ -721,9 +793,29 @@ function persist(): void {
   writeGame(storage, {
     n: state.n,
     piece: state.piece,
-    blocking: state.blocking,
     placements: state.placements,
+    opponent: state.opponent !== null,
+    opponentSquare: state.opponent,
   });
+}
+
+function flash(message: string): void {
+  notice = message;
+  window.clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => {
+    notice = "";
+    const line = document.querySelector<HTMLElement>("#hint-line");
+    if (line) {
+      line.textContent = hintMessage;
+      line.classList.remove("notice");
+    }
+  }, 3200);
+  render();
+}
+
+function clearNotice(): void {
+  notice = "";
+  window.clearTimeout(noticeTimer);
 }
 
 function applyCell(cell: number): void {
@@ -769,7 +861,7 @@ function announce(message: string): void {
 }
 
 function openCount(): number {
-  return state.n * state.n - coveredKeySet(state.piece, state.placements, state.n, state.blocking).size;
+  return goalSize(state) - coveredKeys(state).size;
 }
 
 function step(from: Square, dr: number, dc: number): Square | null {
@@ -800,9 +892,13 @@ function restoreGame(): GameState {
   return {
     n: saved.n,
     piece: saved.piece,
-    blocking: saved.blocking,
     placements: saved.placements,
+    opponent: saved.opponent ? saved.opponentSquare ?? randomSquareFallback(saved.n) : null,
   };
+}
+
+function randomSquareFallback(n: number): Square {
+  return { r: Math.floor(Math.random() * n), c: Math.floor(Math.random() * n) };
 }
 
 function openStorage(): Storage | null {

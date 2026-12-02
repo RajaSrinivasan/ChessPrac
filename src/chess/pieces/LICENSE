@@ -1,14 +1,19 @@
 Cburnett chess pieces
 Copyright (C) 2006 Colin M.L. Burnett
 
-The four SVG files in this directory are the light (white) rook, knight,
-bishop, and queen from Colin M.L. Burnett's standard chess-piece set, used
-unmodified:
+These SVG files are Colin M.L. Burnett's standard chess-piece set.
+
+Light (white) pieces, unmodified Wikimedia Commons files:
 
 - wR.svg — Chess_rlt45.svg — https://commons.wikimedia.org/wiki/File:Chess_rlt45.svg
 - wN.svg — Chess_nlt45.svg — https://commons.wikimedia.org/wiki/File:Chess_nlt45.svg
 - wB.svg — Chess_blt45.svg — https://commons.wikimedia.org/wiki/File:Chess_blt45.svg
 - wQ.svg — Chess_qlt45.svg — https://commons.wikimedia.org/wiki/File:Chess_qlt45.svg
+
+Dark (black) pieces are the same artwork as redistributed by Lichess in
+public/piece/cburnett (bR.svg, bN.svg, bB.svg, bQ.svg):
+
+- https://github.com/lichess-org/lila/tree/master/public/piece/cburnett
 
 Author: Colin M.L. Burnett (Wikimedia Commons user Cburnett)
 Source: https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces

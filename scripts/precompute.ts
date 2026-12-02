@@ -26,7 +26,7 @@ function record(piece: PieceKind, n: number, count: number, witness: Square[]): 
   if (witness.length !== count) {
     throw new Error(`${piece} ${n}: witness length ${witness.length} != ${count}`);
   }
-  if (!dominates(piece, witness, n, false) || !dominates(piece, witness, n, true)) {
+  if (!dominates(piece, witness, n)) {
     throw new Error(`${piece} ${n}: witness does not dominate`);
   }
   const published = OEIS[piece]?.[n - 1];

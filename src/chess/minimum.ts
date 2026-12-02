@@ -16,15 +16,12 @@ export type KnownMinimum = {
  * The domination number for this piece and board, or null when this build
  * has not proved it. Never returns a guess.
  *
- * Blocking does not change the number. A slider that stands on a ray
- * re-covers every square beyond it, so the visited set of a placement is the
- * same with lines blocked or open. Knights are not sliders.
+ * Lines always stop at the first piece. These numbers still hold: the rook
+ * and bishop constructions do not need a ray to pass through another piece,
+ * knights jump, and each queen witness was checked with blocking on. An
+ * opponent piece makes the minimum unknown.
  */
-export function knownMinimum(
-  piece: PieceKind,
-  n: number,
-  _blocking = false,
-): KnownMinimum | null {
+export function knownMinimum(piece: PieceKind, n: number): KnownMinimum | null {
   if (!Number.isInteger(n) || n < 1) return null;
   if (piece === "rook") {
     return { count: rookWitness(n).length, witness: rookWitness(n), source: "formula" };

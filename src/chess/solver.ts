@@ -17,9 +17,9 @@ export type SolveOptions = {
   n: number;
   piece: PieceKind;
   /**
-   * Ignored by the search. For one piece type, blocking does not change the
-   * covered set: the piece that interrupts a ray re-covers the squares beyond
-   * it. Callers still pass the flag so the signature matches the rules.
+   * Unused. Lines always stop at the first piece. The search uses empty-board
+   * masks; a published minimum is kept only when its witness still dominates
+   * after those lines are blocked.
    */
   blocking?: boolean;
   timeLimitMs?: number;
@@ -31,7 +31,8 @@ const INF_TIME = Number.POSITIVE_INFINITY;
 
 /**
  * Exact minimum dominating set for one piece type on an n×n board.
- * Pieces do not block each other in the masks; see the note on `blocking`.
+ * Masks are for an empty board. A result is shown only when its witness still
+ * dominates once pieces block one another's lines.
  */
 export function solveDomination(options: SolveOptions): SolveResult {
   const { n, piece, timeLimitMs, forceSearch = false } = options;
@@ -57,7 +58,7 @@ export function solveDomination(options: SolveOptions): SolveResult {
     const mask = new Uint32Array(words);
     setBit(mask, index);
     const from = squareFromIndex(index, n);
-    for (const attack of attackSquares(piece, from, n, false, null)) {
+    for (const attack of attackSquares(piece, from, n, null)) {
       setBit(mask, attack.r * n + attack.c);
     }
     masks.push(mask);

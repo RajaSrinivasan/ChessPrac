@@ -6,7 +6,6 @@ type RequestMessage = {
   id: number;
   n: number;
   piece: PieceKind;
-  blocking: boolean;
 };
 
 type ResponseMessage = {
@@ -19,8 +18,8 @@ type ResponseMessage = {
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
 scope.onmessage = (event: MessageEvent<RequestMessage>) => {
-  const { id, n, piece, blocking } = event.data;
-  const known = knownMinimum(piece, n, blocking);
+  const { id, n, piece } = event.data;
+  const known = knownMinimum(piece, n);
   if (known) {
     const response: ResponseMessage = {
       id,
@@ -42,7 +41,6 @@ scope.onmessage = (event: MessageEvent<RequestMessage>) => {
   const solved = solveDomination({
     n,
     piece,
-    blocking,
     forceSearch: true,
     timeLimitMs: 4000,
   });
