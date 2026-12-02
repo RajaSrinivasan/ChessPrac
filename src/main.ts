@@ -82,8 +82,8 @@ const app = document.querySelector<HTMLElement>("#app");
 if (!app) throw new Error("Missing #app");
 
 app.innerHTML = `
-  <div class="app">
-    <header>
+  <div class="app setup">
+    <header class="setup-only">
       <div class="brand">
         <div class="mark" aria-hidden="true"></div>
         <div>
@@ -96,8 +96,20 @@ app.innerHTML = `
         <button type="button" class="text-btn" id="install-btn">Install</button>
       </div>
     </header>
+    <div class="play-bar play-only">
+      <div class="play-row">
+        <p class="play-status" id="play-status"></p>
+        <button type="button" class="text-btn" id="rules-play">Rules</button>
+      </div>
+      <p class="stuck-banner" id="stuck-banner" hidden></p>
+      <div class="play-actions">
+        <button type="button" class="tool-btn" id="undo-btn">Undo</button>
+        <button type="button" class="tool-btn" id="inspect-btn" aria-pressed="false">Inspect</button>
+        <button type="button" class="tool-btn" id="reset-btn">New game</button>
+      </div>
+    </div>
     <main>
-      <section class="controls panel" aria-label="Puzzle setup">
+      <section class="controls panel setup-only" aria-label="Puzzle setup">
         <p class="control-label" id="size-label">Board size</p>
         <div class="scroller" id="sizes" role="group" aria-labelledby="size-label"></div>
         <p class="control-label" id="piece-label" style="margin-top:10px">Piece</p>
@@ -113,25 +125,19 @@ app.innerHTML = `
         </div>
         <p class="best-line" id="best-line"></p>
         <p class="coach" id="coach"></p>
-        <p class="inspect-line" id="inspect-line"></p>
-        <p class="stuck-banner" id="stuck-banner" hidden></p>
+        <button type="button" class="tool-btn primary start-btn" id="start-btn">Start</button>
       </section>
-      <section class="stage">
-        <div class="board-frame">
+      <section class="stage play-only">
+        <p class="mode-banner" id="mode-banner" hidden></p>
+        <div class="board-frame" id="board-frame">
           <div class="board-wrap" id="board-wrap">
             <div class="ranks" id="ranks"></div>
             <div class="board" id="board" role="grid" aria-label="Chessboard"></div>
             <div class="files" id="files"></div>
           </div>
         </div>
-        <p class="mode-banner" id="mode-banner" hidden></p>
         <p class="hint-line" id="hint-line"></p>
-        <div class="toolbar">
-          <button type="button" class="tool-btn" id="undo-btn">Undo</button>
-          <button type="button" class="tool-btn" id="reset-btn">New game</button>
-          <button type="button" class="tool-btn" id="hint-btn">Hint</button>
-          <button type="button" class="tool-btn" id="inspect-btn" aria-pressed="false">Inspect</button>
-        </div>
+        <p class="inspect-line" id="inspect-line"></p>
       </section>
     </main>
     <p id="live" class="sr-only" aria-live="polite"></p>
@@ -146,6 +152,8 @@ const ranksEl = must("#ranks");
 const filesEl = must("#files");
 const wrapEl = must<HTMLDivElement>("#board-wrap");
 const stageEl = must(".stage");
+const shellEl = must(".app");
+const frameEl = must<HTMLDivElement>("#board-frame");
 const opponentInput = must<HTMLInputElement>("#opponent");
 const modalBack = must<HTMLDivElement>("#modal-back");
 const installBtn = must<HTMLButtonElement>("#install-btn");
@@ -153,20 +161,25 @@ const installBtn = must<HTMLButtonElement>("#install-btn");
 const cells = new Map<string, HTMLButtonElement>();
 let builtFor = -1;
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
+/** Setup is the first screen, and it returns when New game is tapped. */
+let setupOpen = (storage ? readGame(storage) : null) === null;
 
 buildSizeButtons();
 buildPieceButtons();
 wire();
 requestProof();
 render();
-fitBoard();
 window.addEventListener("resize", () => fitBoard());
+window.visualViewport?.addEventListener("resize", () => fitBoard());
 
 function wire(): void {
-  must("#rules-btn").addEventListener("click", () => {
+  const openRules = () => {
     modal = { kind: "rules" };
     renderModal();
-  });
+  };
+  must("#rules-btn").addEventListener("click", openRules);
+  must("#rules-play").addEventListener("click", openRules);
+  must("#start-btn").addEventListener("click", () => beginPlay());
   installBtn.addEventListener("click", () => {
     if (deferredPrompt) {
       const prompt = deferredPrompt;
@@ -206,23 +219,19 @@ function wire(): void {
   });
   must("#undo-btn").addEventListener("click", () => doUndo());
   must("#reset-btn").addEventListener("click", () => {
-    if (state.placements.length === 0 && !state.opponent) return;
-    const apply = () => startNewGame();
+    const open = () => openSetup();
     if (state.placements.length === 0) {
-      apply();
+      open();
       return;
     }
     modal = {
       kind: "confirm",
-      message: state.opponent
-        ? "Start a new game? Your pieces are cleared and the opponent moves to a new square."
-        : "Start a new game? Your pieces will be cleared.",
+      message: "Choose a new game? The pieces on this board will be cleared when you start.",
       confirmLabel: "New game",
-      onConfirm: apply,
+      onConfirm: open,
     };
     renderModal();
   });
-  must("#hint-btn").addEventListener("click", () => doHint());
   must("#inspect-btn").addEventListener("click", () => {
     if (inspecting) exitInspect();
     else enterInspect();
@@ -289,13 +298,29 @@ function buildPieceButtons(): void {
   }
 }
 
-function startNewGame(): void {
-  state = state.opponent ? rerollOpponent(state) : resetPlacements(state);
-  selected = null;
+function openSetup(): void {
+  setupOpen = true;
+  inspecting = false;
   inspected = null;
+  selected = null;
   hintSquare = null;
   hintMessage = "";
   clearNotice();
+  render();
+  announce("Choose a board, then start.");
+}
+
+function beginPlay(): void {
+  setupOpen = false;
+  state = state.opponent ? rerollOpponent(state) : resetPlacements(state);
+  selected = null;
+  inspected = null;
+  inspecting = false;
+  hintSquare = null;
+  hintMessage = "";
+  cursor = centerOf(state.n);
+  clearNotice();
+  requestProof();
   persist();
   render();
   announce(state.opponent ? "New game. The opponent has a new square." : "New game.");
@@ -459,6 +484,8 @@ function onDocumentKey(event: KeyboardEvent): void {
 }
 
 function render(): void {
+  shellEl.classList.toggle("setup", setupOpen);
+  shellEl.classList.toggle("playing", !setupOpen);
   opponentInput.checked = state.opponent !== null;
   for (const button of sizesEl.querySelectorAll<HTMLButtonElement>(".size-btn")) {
     button.setAttribute("aria-pressed", button.dataset.size === String(state.n) ? "true" : "false");
@@ -489,12 +516,22 @@ function render(): void {
     : "No saved score for this puzzle yet.";
 
   must("#coach").textContent = coaching(open, total, proof, count, stuck);
+  const pieceWord = count === 1 ? "piece" : "pieces";
+  must("#play-status").textContent = stuck
+    ? `${stuckText(open)} · ${count} ${pieceWord}`
+    : `${open} open · ${count} ${pieceWord}`;
   const stuckBanner = must("#stuck-banner");
   stuckBanner.hidden = !stuck;
   stuckBanner.textContent = stuck ? stuckText(open) : "";
-  must("#hint-line").textContent = notice || (inspecting ? "" : hintMessage);
-  must("#hint-line").classList.toggle("notice", notice.length > 0);
-  must("#inspect-line").textContent = inspectText();
+  const hintLine = must("#hint-line");
+  hintLine.textContent = notice || (inspecting ? "" : hintMessage);
+  hintLine.classList.toggle("notice", notice.length > 0);
+  hintLine.hidden = hintLine.textContent.length === 0;
+  const inspectLine = must("#inspect-line");
+  const inspectMessage = inspectText();
+  const idleInspect = !inspecting && selected == null;
+  inspectLine.textContent = idleInspect ? "" : inspectMessage;
+  inspectLine.hidden = idleInspect;
   const banner = must("#mode-banner");
   banner.hidden = !inspecting;
   banner.textContent = inspecting
@@ -507,7 +544,6 @@ function render(): void {
     "aria-label",
     inspecting ? "Done inspecting, back to placing pieces" : "Inspect which piece covers a square",
   );
-  must<HTMLButtonElement>("#hint-btn").disabled = open === 0 || stuck;
   must<HTMLButtonElement>("#undo-btn").disabled = count === 0;
 
   syncBoard(covered);
@@ -686,6 +722,7 @@ function fillRules(dialog: HTMLElement): void {
     </ul>
     <p>Pieces always block lines. A rook, bishop, or queen includes the first piece on a line and stops there. Knights jump. Placing a piece can cut a line that was open before, including the opponent’s line.</p>
     <p>Opponent piece is optional. A new game places one enemy piece of the same type on a random square, and it stays there until the next new game. You do not have to cover that square. Squares it attacks still have to be visited, but you cannot put a piece on them. The minimum is not shown while an opponent piece is on the board.</p>
+    <p>Start leaves this setup behind so the board can use the screen. New game brings the setup back.</p>
     <p>If the squares still open cannot be covered by any legal placement, the game is stuck. That is not a win. Undo, or start a new game.</p>
     <p>The minimum is the domination number. It is shown only when this app has proved it. Otherwise it says unknown.</p>
     <p>Visited squares are marked with a dot in the middle. A piece on a square replaces the dot. Hint draws an orange frame. Inspect tints the squares a selected piece covers.</p>
@@ -729,7 +766,7 @@ function fillWin(dialog: HTMLElement): void {
   actions.className = "modal-actions";
   const review = button("Review board", "text-btn", () => closeModal());
   const again = button("Play again", "text-btn primary", () => {
-    startNewGame();
+    beginPlay();
     closeModal();
   });
   actions.append(review, again);
@@ -806,7 +843,7 @@ function rememberBest(): void {
 }
 
 function persist(): void {
-  if (!storage) return;
+  if (!storage || setupOpen) return;
   writeGame(storage, {
     n: state.n,
     piece: state.piece,
@@ -850,23 +887,26 @@ function applyCell(cell: number): void {
 }
 
 function fitBoard(): void {
-  const toolbar = must(".toolbar");
-  const hintLine = must("#hint-line");
-  const banner = must("#mode-banner");
-  const bannerH = banner.hidden ? 0 : banner.offsetHeight + 8;
-  const desktop = window.matchMedia("(min-width: 960px)").matches;
-  const maxW = Math.max(120, stageEl.clientWidth - 36);
-  let cell = Math.floor(maxW / state.n);
-  if (desktop) {
-    const maxH = stageEl.clientHeight - toolbar.offsetHeight - hintLine.offsetHeight - bannerH - 40;
-    cell = Math.min(cell, Math.floor(Math.max(48, maxH) / state.n));
-    applyCell(cell);
-    const overflow = toolbar.getBoundingClientRect().bottom - window.innerHeight;
-    if (overflow > 0) applyCell(cell - Math.ceil(overflow / state.n) - 1);
-    return;
-  }
-  // On a phone, use the screen width so a 16×16 piece stays large enough to read.
-  applyCell(cell);
+  if (setupOpen) return;
+  const wrapStyle = getComputedStyle(wrapEl);
+  const padX = parseFloat(wrapStyle.paddingLeft) + parseFloat(wrapStyle.paddingRight);
+  const padY = parseFloat(wrapStyle.paddingTop) + parseFloat(wrapStyle.paddingBottom);
+  const gutter = 16 + 4;
+  const innerW = frameEl.clientWidth - padX - gutter;
+  const innerH = frameEl.clientHeight - padY - gutter;
+  let cell = Math.floor(Math.min(innerW, innerH) / state.n);
+  applyCell(Math.max(8, cell));
+  const wrapBox = wrapEl.getBoundingClientRect();
+  const frameBox = frameEl.getBoundingClientRect();
+  const shellStyle = getComputedStyle(shellEl);
+  const limit = window.innerHeight - (parseFloat(shellStyle.paddingBottom) || 0);
+  const overflow = Math.max(
+    wrapBox.right - frameBox.right,
+    wrapBox.bottom - frameBox.bottom,
+    wrapBox.bottom - limit,
+    0,
+  );
+  if (overflow > 1) applyCell(Math.max(8, cell - Math.ceil(overflow / state.n) - 1));
 }
 
 function focusCursor(): void {
