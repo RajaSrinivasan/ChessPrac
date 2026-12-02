@@ -1,5 +1,4 @@
 import { writeFileSync } from "node:fs";
-import { solvePawn } from "../src/chess/pawn";
 import { dominates } from "../src/chess/reachability";
 import { solveDomination } from "../src/chess/solver";
 import type { PieceKind, Square } from "../src/chess/types";
@@ -21,7 +20,6 @@ type Entry = { count: number; witness: Square[] };
 const table: Record<string, Record<number, Entry>> = {
   queen: {},
   knight: {},
-  pawn: {},
 };
 
 function record(piece: PieceKind, n: number, count: number, witness: Square[]): void {
@@ -53,11 +51,6 @@ const knightLimitMs: Record<number, number> = {
   15: 0,
   16: 0,
 };
-
-for (let n = 4; n <= 16; n += 1) {
-  const pawn = solvePawn(n);
-  record("pawn", n, pawn.count, pawn.witness);
-}
 
 for (const piece of ["queen", "knight"] as const) {
   const limits = piece === "queen" ? queenLimitMs : knightLimitMs;
@@ -105,9 +98,8 @@ const source = `import type { PieceKind, Square } from "./types";
  * Generated file — do not edit by hand.
  *
  * Queen and knight entries are exhaustive branch-and-bound results.
- * Pawn entries are the exact row dynamic program in pawn.ts.
  * A missing size is unknown: the app must not invent a minimum.
- * Rook, bishop, and king use the closed forms in formulas.ts.
+ * Rook and bishop use the closed forms in formulas.ts.
  */
 export type TableEntry = {
   count: number;
@@ -117,7 +109,6 @@ export type TableEntry = {
 export const EXACT_TABLE: Partial<Record<PieceKind, Partial<Record<number, TableEntry>>>> = {
 ${fmtPiece("queen")}
 ${fmtPiece("knight")}
-${fmtPiece("pawn")}
 };
 `;
 

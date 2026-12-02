@@ -2,12 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   bishopWitness,
   bishopsIndependent,
-  kingMinimum,
-  kingPacking,
-  kingWitness,
   rookWitness,
 } from "../src/chess/formulas";
-import { solvePawn } from "../src/chess/pawn";
 import {
   attackSquares,
   coveredByPiece,
@@ -22,7 +18,7 @@ const keys = (squares: Square[]) => squares.map(squareKey).sort();
 
 describe("reachability", () => {
   it("includes the occupied square in coverage", () => {
-    const pieces: PieceKind[] = ["rook", "bishop", "knight", "queen", "king", "pawn"];
+    const pieces: PieceKind[] = ["rook", "bishop", "knight", "queen"];
     for (const piece of pieces) {
       const covered = coveredByPiece(piece, { r: 0, c: 0 }, 8, false, null);
       expect(covered).toContainEqual({ r: 0, c: 0 });
@@ -65,26 +61,6 @@ describe("reachability", () => {
     expect(blocked).toEqual(open);
   });
 
-  it("king attacks the eight neighbours and nothing further", () => {
-    const attacks = keys(attackSquares("king", { r: 4, c: 4 }, 8, false, null));
-    expect(attacks).toHaveLength(8);
-    expect(attacks).not.toContain("4,6");
-    expect(attacks).toContain("5,5");
-    const corner = keys(attackSquares("king", { r: 0, c: 0 }, 8, false, null));
-    expect(corner).toEqual(["0,1", "1,0", "1,1"]);
-  });
-
-  it("pawn attacks only the two diagonals toward the top", () => {
-    const attacks = keys(attackSquares("pawn", { r: 3, c: 3 }, 8, false, null));
-    expect(attacks).toEqual(["4,2", "4,4"]);
-    const edge = keys(attackSquares("pawn", { r: 0, c: 0 }, 8, false, null));
-    expect(edge).toEqual(["1,1"]);
-    const top = attackSquares("pawn", { r: 7, c: 4 }, 8, false, null);
-    expect(top).toEqual([]);
-    const covered = keys(coveredByPiece("pawn", { r: 3, c: 3 }, 8, false, null));
-    expect(covered).toEqual(["3,3", "4,2", "4,4"]);
-  });
-
   it("blocking stops a rook beyond another piece and still counts the capture square", () => {
     const occupied = new Set(["0,2"]);
     const attacks = keys(attackSquares("rook", { r: 0, c: 0 }, 4, true, occupied));
@@ -123,24 +99,6 @@ describe("closed forms", () => {
     }
   });
 
-  it("kings match the packing lower bound and the lattice covers the board", () => {
-    for (const n of sizes) {
-      const packed = kingPacking(n);
-      expect(packed).toHaveLength(kingMinimum(n));
-      for (let i = 0; i < packed.length; i += 1) {
-        for (let j = i + 1; j < packed.length; j += 1) {
-          const a = packed[i]!;
-          const b = packed[j]!;
-          expect(Math.max(Math.abs(a.r - b.r), Math.abs(a.c - b.c))).toBeGreaterThanOrEqual(3);
-        }
-      }
-      const witness = kingWitness(n);
-      expect(witness).toHaveLength(kingMinimum(n));
-      expect(dominates("king", witness, n, false)).toBe(true);
-      expect(dominates("king", witness, n, true)).toBe(true);
-    }
-  });
-
   it("bishops: one central rank is an independent dominating set", () => {
     for (const n of sizes) {
       const witness = bishopWitness(n);
@@ -153,7 +111,7 @@ describe("closed forms", () => {
 });
 
 describe("blocking does not change the visited set for one piece type", () => {
-  const pieces: PieceKind[] = ["rook", "bishop", "knight", "queen", "king", "pawn"];
+  const pieces: PieceKind[] = ["rook", "bishop", "knight", "queen"];
 
   function randomPlacements(n: number, count: number, seed: number): Square[] {
     const chosen: Square[] = [];
@@ -190,17 +148,5 @@ describe("blocking does not change the visited set for one piece type", () => {
     expect(keys(blocked)).toEqual(keys(open));
     const far = attackSquares("rook", placements[0]!, 4, true, new Set(["0,0", "0,2"]));
     expect(keys(far)).not.toContain("0,3");
-  });
-});
-
-describe("pawn dynamic program", () => {
-  it("covers every board size we ship and agrees with a one-pawn lower bound", () => {
-    for (let n = 1; n <= 16; n += 1) {
-      const solved = solvePawn(n);
-      expect(solved.witness).toHaveLength(solved.count);
-      expect(dominates("pawn", solved.witness, n, false)).toBe(true);
-      expect(dominates("pawn", solved.witness, n, true)).toBe(true);
-      expect(solved.count).toBeGreaterThanOrEqual(Math.ceil((n * n) / 3));
-    }
   });
 });

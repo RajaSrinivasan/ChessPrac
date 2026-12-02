@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { bishopMinimum, kingMinimum, rookMinimum } from "../src/chess/formulas";
+import { bishopMinimum, rookMinimum } from "../src/chess/formulas";
 import { knownMinimum } from "../src/chess/minimum";
-import { solvePawn } from "../src/chess/pawn";
 import { attackSquares, dominates } from "../src/chess/reachability";
 import { solveDomination } from "../src/chess/solver";
 import { EXACT_TABLE } from "../src/chess/table";
 import { indexOf, type PieceKind, type Square } from "../src/chess/types";
 
-const pieces: PieceKind[] = ["rook", "bishop", "knight", "queen", "king", "pawn"];
+const pieces: PieceKind[] = ["rook", "bishop", "knight", "queen"];
 
 function bruteMinimum(piece: PieceKind, n: number): { count: number; witness: Square[] } {
   const total = n * n;
@@ -64,8 +63,8 @@ describe("solver matches an exhaustive oracle", () => {
     }
   });
 
-  it("finds the minimum for queens, knights, and pawns on 5×5", () => {
-    for (const piece of ["queen", "knight", "pawn"] as const) {
+  it("finds the minimum for queens and knights on 5×5", () => {
+    for (const piece of ["queen", "knight"] as const) {
       const oracle = bruteMinimum(piece, 5);
       const solved = solveDomination({ n: 5, piece, forceSearch: true, timeLimitMs: 15_000 });
       expect(solved.exact, piece).toBe(true);
@@ -75,13 +74,12 @@ describe("solver matches an exhaustive oracle", () => {
   });
 });
 
-describe("solver agrees with closed forms and pawn DP", () => {
-  it("rooks, bishops, and kings on 5×5 and 6×6", () => {
+describe("solver agrees with closed forms", () => {
+  it("rooks and bishops on 5×5 and 6×6", () => {
     for (const n of [5, 6]) {
       for (const [piece, expected] of [
         ["rook", rookMinimum(n)],
         ["bishop", bishopMinimum(n)],
-        ["king", kingMinimum(n)],
       ] as const) {
         const solved = solveDomination({ n, piece, forceSearch: true, timeLimitMs: 15_000 });
         expect(solved.exact, `${piece} ${n}`).toBe(true);
@@ -90,14 +88,6 @@ describe("solver agrees with closed forms and pawn DP", () => {
     }
   });
 
-  it("pawn search matches the row DP on 4×4 and 5×5", () => {
-    for (const n of [4, 5]) {
-      const dp = solvePawn(n);
-      const solved = solveDomination({ n, piece: "pawn", forceSearch: true, timeLimitMs: 15_000 });
-      expect(solved.exact).toBe(true);
-      expect(solved.count).toBe(dp.count);
-    }
-  });
 });
 
 describe("classic board", () => {
@@ -116,7 +106,7 @@ describe("classic board", () => {
 
 describe("published table", () => {
   it("every stored witness dominates and has the stated length", () => {
-    for (const piece of ["queen", "knight", "pawn"] as const) {
+    for (const piece of ["queen", "knight"] as const) {
       const rows = EXACT_TABLE[piece] ?? {};
       for (const [size, entry] of Object.entries(rows)) {
         const n = Number(size);
@@ -132,14 +122,10 @@ describe("published table", () => {
     expect(knownMinimum("queen", 4)?.count ?? null).toBe(EXACT_TABLE.queen?.[4]?.count ?? null);
     expect(knownMinimum("rook", 8)?.count).toBe(8);
     expect(knownMinimum("bishop", 16)?.count).toBe(16);
-    expect(knownMinimum("king", 8)?.count).toBe(9);
-    expect(knownMinimum("king", 16)?.count).toBe(36);
     expect(knownMinimum("queen", 8)?.count).toBe(5);
     expect(knownMinimum("queen", 13)?.count).toBe(7);
     expect(knownMinimum("knight", 8)?.count).toBe(12);
     expect(knownMinimum("knight", 11)?.count).toBe(21);
-    expect(knownMinimum("pawn", 8)?.count).toBe(28);
-    expect(knownMinimum("pawn", 16)?.count).toBe(104);
     expect(knownMinimum("queen", 14)).toBeNull();
     expect(knownMinimum("queen", 16)).toBeNull();
     expect(knownMinimum("knight", 12)).toBeNull();

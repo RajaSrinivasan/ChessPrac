@@ -1,4 +1,4 @@
-import type { PieceKind, Square } from "./types";
+import type { Square } from "./types";
 
 /**
  * Rook domination number of an n×n board is n, whether or not pieces block.
@@ -15,46 +15,6 @@ export function rookMinimum(n: number): number {
 
 export function rookWitness(n: number): Square[] {
   return Array.from({ length: n }, (_, c) => ({ r: 0, c }));
-}
-
-/**
- * King domination number is ⌈n / 3⌉².
- *
- * The squares (3i, 3j) are at least Chebyshev distance 3 apart, so a king
- * covers at most one of them. That many kings is therefore necessary.
- * `kingWitness` places exactly that many and covers the board. Kings are not
- * sliders, so blocking does not change the number.
- */
-export function kingMinimum(n: number): number {
-  return Math.ceil(n / 3) ** 2;
-}
-
-/** Rows (and columns) where the optimal kings stand. */
-export function kingLattice(n: number): number[] {
-  const coords: number[] = [];
-  for (let x = 1; x < n; x += 3) coords.push(x);
-  // n = 3k+1 leaves the last rank one step beyond the previous king.
-  if (n % 3 === 1) coords.push(n - 1);
-  if (coords.length === 0) coords.push(0);
-  return coords;
-}
-
-export function kingWitness(n: number): Square[] {
-  const coords = kingLattice(n);
-  const squares: Square[] = [];
-  for (const r of coords) {
-    for (const c of coords) squares.push({ r, c });
-  }
-  return squares;
-}
-
-/** Pairwise Chebyshev-separated squares. One king covers at most one. */
-export function kingPacking(n: number): Square[] {
-  const squares: Square[] = [];
-  for (let r = 0; r < n; r += 3) {
-    for (let c = 0; c < n; c += 3) squares.push({ r, c });
-  }
-  return squares;
 }
 
 /**

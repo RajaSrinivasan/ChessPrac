@@ -1,13 +1,11 @@
 /** Chess pieces the player can place. Pawn attacks are defined in reachability.ts. */
-export type PieceKind = "rook" | "bishop" | "knight" | "queen" | "king" | "pawn";
+export type PieceKind = "rook" | "bishop" | "knight" | "queen";
 
 export const PIECE_KINDS: readonly PieceKind[] = [
   "rook",
   "bishop",
   "knight",
   "queen",
-  "king",
-  "pawn",
 ] as const;
 
 export const PIECE_LABEL: Record<PieceKind, string> = {
@@ -15,8 +13,6 @@ export const PIECE_LABEL: Record<PieceKind, string> = {
   bishop: "Bishop",
   knight: "Knight",
   queen: "Queen",
-  king: "King",
-  pawn: "Pawn",
 };
 
 /** Single-letter token drawn on the board. Knight is N, matching chess notation. */
@@ -25,8 +21,6 @@ export const PIECE_LETTER: Record<PieceKind, string> = {
   bishop: "B",
   knight: "N",
   queen: "Q",
-  king: "K",
-  pawn: "P",
 };
 
 export const PIECE_SYMBOL: Record<PieceKind, string> = {
@@ -34,8 +28,6 @@ export const PIECE_SYMBOL: Record<PieceKind, string> = {
   bishop: "♗",
   knight: "♘",
   queen: "♕",
-  king: "♔",
-  pawn: "♙",
 };
 
 export type Square = {

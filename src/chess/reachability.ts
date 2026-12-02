@@ -17,17 +17,6 @@ const KNIGHT_DELTAS: readonly (readonly [number, number])[] = [
   [2, 1],
 ];
 
-const KING_DELTAS: readonly (readonly [number, number])[] = [
-  [-1, -1],
-  [-1, 0],
-  [-1, 1],
-  [0, -1],
-  [0, 1],
-  [1, -1],
-  [1, 0],
-  [1, 1],
-];
-
 const SLIDE_ORTHO: readonly (readonly [number, number])[] = [
   [-1, 0],
   [1, 0],
@@ -38,15 +27,6 @@ const SLIDE_ORTHO: readonly (readonly [number, number])[] = [
 const SLIDE_DIAG: readonly (readonly [number, number])[] = [
   [-1, -1],
   [-1, 1],
-  [1, -1],
-  [1, 1],
-];
-
-/**
- * Pawns attack one step diagonally toward increasing rank (the top of the board).
- * They do not attack straight ahead, sideways, or backward.
- */
-const PAWN_DELTAS: readonly (readonly [number, number])[] = [
   [1, -1],
   [1, 1],
 ];
@@ -64,7 +44,7 @@ function onBoard(r: number, c: number, n: number): boolean {
  *
  * When `blocking` is true, a slider stops at the first occupied square: that
  * square is included (the piece can capture there) and squares beyond it are
- * not. Knights, kings, and pawns are not blocked. Occupancy is ignored when
+ * not. Knights are not blocked. Occupancy is ignored when
  * `blocking` is false — the classic domination rule, where pieces do not
  * block one another's lines.
  */
@@ -110,12 +90,6 @@ export function attackSquares(
       break;
     case "knight":
       pushLeaps(KNIGHT_DELTAS);
-      break;
-    case "king":
-      pushLeaps(KING_DELTAS);
-      break;
-    case "pawn":
-      pushLeaps(PAWN_DELTAS);
       break;
     default: {
       const _exhaustive: never = piece;
