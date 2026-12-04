@@ -1,6 +1,17 @@
 import "./style.css";
 import { registerSW } from "virtual:pwa-register";
 import {
+  APP_VERSION,
+  UPDATE_BANNER,
+  UPDATE_CHECKING,
+  UPDATE_DONE,
+  UPDATE_LATEST,
+  UPDATED_FLAG,
+  checkForAppUpdate,
+  refreshToLatest,
+  type UpdateHost,
+} from "./update";
+import {
   coveredKeys,
   emptyGame,
   goalSize,
@@ -32,22 +43,6 @@ import {
   type Square,
 } from "./chess/types";
 
-if (import.meta.env.PROD) {
-  registerSW({
-    immediate: true,
-    onRegisteredSW(_url, registration) {
-      if (!registration) return;
-      const refresh = () => {
-        registration.update().catch(() => {});
-      };
-      refresh();
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") refresh();
-      });
-    },
-  });
-}
-
 type ModalState =
   | { kind: "none" }
   | { kind: "rules" }
@@ -76,6 +71,10 @@ let requestId = 0;
 let proved: KnownMinimum | null = knownMinimum(state.piece, state.n);
 let notice = "";
 let noticeTimer = 0;
+let updateMessage = "";
+let updateBanner = false;
+let updateBusy = false;
+let swRegistration: ServiceWorkerRegistration | undefined;
 const sessionProofs = new Map<string, KnownMinimum>();
 
 const app = document.querySelector<HTMLElement>("#app");
@@ -83,6 +82,7 @@ if (!app) throw new Error("Missing #app");
 
 app.innerHTML = `
   <div class="app setup">
+    <button type="button" class="update-banner" id="update-banner" hidden></button>
     <header class="setup-only">
       <div class="brand">
         <div class="mark" aria-hidden="true"></div>
@@ -126,6 +126,11 @@ app.innerHTML = `
         <p class="best-line" id="best-line"></p>
         <p class="coach" id="coach"></p>
         <button type="button" class="tool-btn primary start-btn" id="start-btn">Start</button>
+        <div class="update-row">
+          <button type="button" class="text-btn" id="update-btn">Update app</button>
+          <span class="version" id="version"></span>
+        </div>
+        <p class="update-note" id="update-note" hidden></p>
       </section>
       <section class="stage play-only">
         <p class="mode-banner" id="mode-banner" hidden></p>
@@ -166,7 +171,9 @@ let setupOpen = (storage ? readGame(storage) : null) === null;
 
 buildSizeButtons();
 buildPieceButtons();
+consumeUpdateResult();
 wire();
+registerAppServiceWorker();
 requestProof();
 render();
 window.addEventListener("resize", () => fitBoard());
@@ -180,6 +187,12 @@ function wire(): void {
   must("#rules-btn").addEventListener("click", openRules);
   must("#rules-play").addEventListener("click", openRules);
   must("#start-btn").addEventListener("click", () => beginPlay());
+  must("#update-btn").addEventListener("click", () => {
+    void runUpdateCheck();
+  });
+  must("#update-banner").addEventListener("click", () => {
+    void refreshFromBanner();
+  });
   installBtn.addEventListener("click", () => {
     if (deferredPrompt) {
       const prompt = deferredPrompt;
@@ -483,9 +496,144 @@ function onDocumentKey(event: KeyboardEvent): void {
   if (event.key.toLowerCase() === "h") doHint();
 }
 
+function consumeUpdateResult(): void {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("refresh")) {
+    params.delete("refresh");
+    const query = params.toString();
+    const next = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
+    history.replaceState(null, "", next);
+  }
+  try {
+    if (sessionStorage.getItem(UPDATED_FLAG) === "1") {
+      sessionStorage.removeItem(UPDATED_FLAG);
+      updateMessage = UPDATE_DONE;
+      window.setTimeout(() => {
+        if (updateMessage !== UPDATE_DONE) return;
+        updateMessage = "";
+        render();
+      }, 3200);
+    }
+  } catch {
+    // Private mode can block sessionStorage. The reload still happened.
+  }
+}
+
+function browserUpdateHost(): UpdateHost {
+  return {
+    async getRegistration() {
+      if (!("serviceWorker" in navigator)) return undefined;
+      swRegistration = swRegistration ?? (await navigator.serviceWorker.getRegistration());
+      return swRegistration;
+    },
+    hasController() {
+      return "serviceWorker" in navigator && navigator.serviceWorker.controller != null;
+    },
+    cacheKeys() {
+      return "caches" in window ? caches.keys() : Promise.resolve([]);
+    },
+    deleteCache(name: string) {
+      return caches.delete(name);
+    },
+    reload() {
+      const url = new URL(window.location.href);
+      url.searchParams.set("refresh", String(Date.now()));
+      window.location.replace(url.toString());
+    },
+    markUpdated() {
+      try {
+        sessionStorage.setItem(UPDATED_FLAG, "1");
+      } catch {
+        // The reload still fetches a fresh copy.
+      }
+    },
+    wait(ms: number) {
+      return new Promise((resolve) => {
+        window.setTimeout(resolve, ms);
+      });
+    },
+  };
+}
+
+function showUpdateMessage(message: string): void {
+  updateMessage = message;
+  render();
+  if (message !== UPDATE_LATEST && message !== UPDATE_DONE) return;
+  window.setTimeout(() => {
+    if (updateMessage !== message) return;
+    updateMessage = "";
+    render();
+  }, 3200);
+}
+
+async function runUpdateCheck(): Promise<void> {
+  if (updateBusy) return;
+  updateBusy = true;
+  updateMessage = UPDATE_CHECKING;
+  render();
+  const outcome = await checkForAppUpdate(browserUpdateHost());
+  updateBusy = false;
+  if (outcome === "latest") {
+    updateBanner = false;
+    showUpdateMessage(UPDATE_LATEST);
+    return;
+  }
+  updateMessage = UPDATE_CHECKING;
+  render();
+}
+
+async function refreshFromBanner(): Promise<void> {
+  if (updateBusy) return;
+  updateBusy = true;
+  updateMessage = UPDATE_CHECKING;
+  render();
+  const registration = await browserUpdateHost().getRegistration();
+  await refreshToLatest(browserUpdateHost(), registration ?? null);
+  updateBusy = false;
+  showUpdateMessage(UPDATE_DONE);
+}
+
+function noteFreshWorker(): void {
+  if (!("serviceWorker" in navigator) || navigator.serviceWorker.controller == null) return;
+  updateBanner = true;
+  if (!updateMessage) render();
+}
+
+function registerAppServiceWorker(): void {
+  if (!import.meta.env.PROD) return;
+  registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      noteFreshWorker();
+    },
+    onRegisteredSW(_url, registration) {
+      if (!registration) return;
+      swRegistration = registration;
+      const refresh = () => {
+        registration.update().catch(() => {});
+      };
+      refresh();
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") refresh();
+      });
+      registration.addEventListener("updatefound", () => {
+        noteFreshWorker();
+      });
+    },
+  });
+}
+
 function render(): void {
   shellEl.classList.toggle("setup", setupOpen);
   shellEl.classList.toggle("playing", !setupOpen);
+  must("#version").textContent = `v${APP_VERSION}`;
+  const updateNote = must("#update-note");
+  updateNote.hidden = updateMessage.length === 0;
+  updateNote.textContent = updateMessage;
+  const updateBannerEl = must<HTMLButtonElement>("#update-banner");
+  updateBannerEl.hidden = !updateBanner && updateMessage.length === 0;
+  updateBannerEl.textContent = updateMessage || UPDATE_BANNER;
+  must<HTMLButtonElement>("#update-btn").disabled = updateBusy;
   opponentInput.checked = state.opponent !== null;
   for (const button of sizesEl.querySelectorAll<HTMLButtonElement>(".size-btn")) {
     button.setAttribute("aria-pressed", button.dataset.size === String(state.n) ? "true" : "false");
