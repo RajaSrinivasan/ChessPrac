@@ -105,8 +105,9 @@ npm test
 - `tests/reachability.test.ts` — attacks for every piece, lines that stop at the first piece, and the rook and bishop constructions on every size through 16×16.
 - `tests/solver.test.ts` — the solver against an exhaustive search on 4×4 and 5×5, the closed forms, the classic 8×8 queen (5) and knight (12) results, and a check that every stored witness really dominates and that unknown sizes stay unknown.
 - `tests/game.test.ts` — placing, undo, hints, and saved scores.
+- `tests/update.test.ts` — the update check clears Cache Storage only when a new worker is waiting, and it has no way to touch saved games.
 
-`npm run build` typechecks and writes the static site, including `manifest.webmanifest` and a service worker.
+`npm run build` typechecks and writes the static site, including `manifest.webmanifest` and a service worker. Setup has an **Update app** button. It checks the service worker and, when a newer one is waiting, clears Cache Storage and reloads. Saved games in `localStorage` are left in place. The version label is `v6`.
 
 ## Project layout
 
